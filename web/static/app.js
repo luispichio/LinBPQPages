@@ -14,11 +14,15 @@
       groups: [],
       sort: ["date", "name", "type"].includes(localStorage.getItem("linbpq_files_sort")) ? localStorage.getItem("linbpq_files_sort") : "date",
       mode: ["cards", "list"].includes(localStorage.getItem("linbpq_files_mode")) ? localStorage.getItem("linbpq_files_mode") : "cards",
+      showAuxiliary: localStorage.getItem("linbpq_files_show_auxiliary") === "true",
       query: ""
     },
-    lightboxTrigger: null
+    lightboxTrigger: null,
+    zoom: 1
   };
   let messageLoadToken = 0;
+  let noticeTimer = null;
+  let imageDrag = null;
 
   const $ = (selector) => document.querySelector(selector);
 
@@ -131,11 +135,14 @@
   function showLogin() {
     messageLoadToken++;
     clearRouteHistory();
+    closeFileLightbox();
     $("#login-view").hidden = false;
     $("#app-view").hidden = true;
     state.user = null;
     state.status = null;
-    $("#status-line").hidden = true;
+    renderStatus();
+    hideBanner("#app-error");
+    hideBanner("#app-notice");
   }
 
   function showApp(user) {
@@ -168,22 +175,19 @@
 
   function renderStatus() {
     const line = $("#status-line");
-    if (!line || !state.status) return;
-    const bbs = state.status.bbs_name || "LinBPQ";
-    if (!state.status.import_configured) {
-      line.textContent = format("status.importMissing", { bbs });
-      line.classList.add("warning");
-      line.hidden = false;
-      $("#compose-subtitle").textContent = translate("compose.importMissing");
+    const status = state.status;
+    line.classList.toggle("warning", Boolean(status && !status.import_configured));
+    if (!status) {
+      line.textContent = translate("compose.subtitle");
       return;
     }
-    const delay = formatDuration(state.status.delay_seconds || 0);
+    const bbs = status.bbs_name || "LinBPQ";
+    if (!status.import_configured) {
+      line.textContent = format("status.importMissing", { bbs });
+      return;
+    }
+    const delay = formatDuration(status.delay_seconds);
     line.textContent = format("status.importReady", { bbs, delay: delay || translate("status.unknown") });
-    line.classList.remove("warning");
-    line.hidden = false;
-    $("#compose-subtitle").textContent = state.status.delay_seconds
-      ? format("compose.delay", { delay })
-      : translate("compose.subtitle");
   }
 
   function formatDuration(seconds) {
@@ -219,7 +223,6 @@
         button.removeAttribute("aria-current");
       }
     });
-    hideBanner("#app-error");
     if (view === "messages-view") {
       loadMessages();
     } else if (view === "files-view") {
@@ -227,15 +230,34 @@
     }
   }
 
-  function showBanner(selector, message) {
+  function showBanner(selector, message, warning = false) {
     const element = $(selector);
-    element.textContent = message;
+    const announcement = $(`${selector}-announcement`);
+    if (announcement) {
+      element.querySelector("span").textContent = message;
+      announcement.textContent = message;
+    } else {
+      element.textContent = message;
+    }
     element.hidden = false;
+    if (selector === "#app-notice") {
+      element.classList.toggle("warning", warning);
+      clearTimeout(noticeTimer);
+      if (!warning) noticeTimer = setTimeout(() => hideBanner(selector), 6000);
+    }
   }
 
   function hideBanner(selector) {
-    $(selector).hidden = true;
-    $(selector).textContent = "";
+    const element = $(selector);
+    element.hidden = true;
+    const announcement = $(`${selector}-announcement`);
+    if (announcement) {
+      element.querySelector("span").textContent = "";
+      announcement.textContent = "";
+    } else {
+      element.textContent = "";
+    }
+    if (selector === "#app-notice") clearTimeout(noticeTimer);
   }
 
   function handleError(error, selector) {
@@ -346,12 +368,13 @@
 
       [
         ["col-number", message.number],
+        ["col-date", dateLabel, dateLabel],
         ["col-type", message.type],
         ["col-status", message.status],
         ["col-size", sizeLabel, sizeLabel],
-        ["col-from", from, from],
         ["col-to", to, to],
-        ["col-route", route.label, route.full]
+        ["col-route", route.label, route.full],
+        ["col-from", from, from]
       ].forEach(([className, value, fullValue]) => {
         row.appendChild(createMessageCell(className, value, fullValue));
       });
@@ -360,9 +383,6 @@
       subject.className = "message-desktop-cell col-subject";
       subject.appendChild(createMessageLink(title, message.number));
       row.appendChild(subject);
-
-      const date = createMessageCell("col-date", dateLabel, dateLabel);
-      row.appendChild(date);
 
       const actionCell = document.createElement("td");
       actionCell.className = "message-desktop-cell col-actions";
@@ -655,7 +675,7 @@
         : (data.delay_secs
           ? format("notices.sentDelay", { delay: formatDuration(data.delay_secs) })
           : translate("notices.sent"));
-      showBanner("#app-notice", notice);
+      showBanner("#app-notice", notice, !data.import_configured);
       setView("messages-view");
     } catch (error) {
       handleError(error, "#compose-error");
@@ -760,6 +780,7 @@
     if (sort) sort.value = state.files.sort;
     if (search && search.value !== state.files.query) search.value = state.files.query;
     if (grid) grid.dataset.mode = state.files.mode;
+    $("#files-show-auxiliary").checked = state.files.showAuxiliary;
     document.querySelectorAll("#files-view-mode button").forEach((button) => {
       const active = button.dataset.mode === state.files.mode;
       button.classList.toggle("active", active);
@@ -770,12 +791,20 @@
   function renderFiles() {
     const grid = $("#files-grid");
     const query = state.files.query.trim().toLowerCase();
-    const groups = sortedFileGroups(state.files.groups.filter((group) => !query || fileGroupSearchText(group).includes(query)));
+    const visibleGroups = state.files.showAuxiliary ? state.files.groups : state.files.groups.map((group) => {
+      const visible = (file) => file && !/\.(err|7ix)$/i.test(file.name || "");
+      return Object.assign({}, group, {
+        primary: visible(group.primary) ? group.primary : null,
+        auxiliary: (group.auxiliary || []).filter(visible)
+      });
+    }).filter((group) => group.primary || (group.auxiliary && group.auxiliary.length));
+    const groups = sortedFileGroups(visibleGroups.filter((group) => !query || fileGroupSearchText(group).includes(query)));
     grid.replaceChildren();
     syncFileControls();
     const empty = $("#files-empty");
     empty.hidden = groups.length !== 0;
-    empty.textContent = query ? translate("files.noResults") : translate("files.empty");
+    const onlyHiddenFiles = state.files.groups.length > 0 && visibleGroups.length === 0;
+    empty.textContent = translate(query ? "files.noResults" : onlyHiddenFiles ? "files.hiddenAuxiliary" : "files.empty");
     if (state.files.mode === "list" && groups.length) {
       renderFileDirectory(groups);
       return;
@@ -909,7 +938,16 @@
     const lightbox = $("#file-lightbox");
     const image = $("#file-lightbox-image");
     const download = $("#file-lightbox-download");
+    const viewport = $("#file-lightbox-viewport");
     state.lightboxTrigger = trigger;
+    state.zoom = 1;
+    viewport.scrollLeft = 0;
+    viewport.scrollTop = 0;
+    viewport.classList.remove("pannable");
+    $("#file-zoom-out").disabled = true;
+    $("#file-zoom-in").disabled = true;
+    image.style.width = "";
+    image.style.height = "";
     $("#file-lightbox-title").textContent = file.name;
     image.src = `/api/files/${encodeURIComponent(file.name)}`;
     image.alt = file.name;
@@ -917,7 +955,36 @@
     download.download = file.name;
     lightbox.hidden = false;
     document.body.classList.add("modal-open");
+    if (image.complete && image.naturalWidth) updateImageZoom();
     $("#file-lightbox-close").focus();
+  }
+
+  function updateImageZoom() {
+    const image = $("#file-lightbox-image");
+    const viewport = $("#file-lightbox-viewport");
+    if (!image.naturalWidth || !image.naturalHeight || $("#file-lightbox").hidden) return;
+    const fit = Math.min(1, viewport.offsetWidth / image.naturalWidth, viewport.offsetHeight / image.naturalHeight);
+    image.style.width = `${image.naturalWidth * fit * state.zoom}px`;
+    image.style.height = `${image.naturalHeight * fit * state.zoom}px`;
+    viewport.classList.toggle("pannable", viewport.scrollWidth > viewport.clientWidth || viewport.scrollHeight > viewport.clientHeight);
+    $("#file-zoom-out").disabled = state.zoom <= 1;
+    $("#file-zoom-in").disabled = state.zoom >= 5;
+  }
+
+  function setImageZoom(value, anchor) {
+    const zoom = Math.max(1, Math.min(5, value));
+    const image = $("#file-lightbox-image");
+    if (zoom === state.zoom || !image.naturalWidth) return;
+    const viewport = $("#file-lightbox-viewport");
+    const bounds = viewport.getBoundingClientRect();
+    const x = anchor ? anchor.clientX : bounds.left + viewport.clientWidth / 2;
+    const y = anchor ? anchor.clientY : bounds.top + viewport.clientHeight / 2;
+    const before = image.getBoundingClientRect();
+    state.zoom = zoom;
+    updateImageZoom();
+    const after = image.getBoundingClientRect();
+    viewport.scrollLeft += after.left + (x - before.left) * after.width / before.width - x;
+    viewport.scrollTop += after.top + (y - before.top) * after.height / before.height - y;
   }
 
   function closeFileLightbox() {
@@ -928,6 +995,8 @@
     $("#file-lightbox-download").removeAttribute("href");
     $("#file-lightbox-download").removeAttribute("download");
     document.body.classList.remove("modal-open");
+    imageDrag = null;
+    $("#file-lightbox-viewport").classList.remove("dragging");
     const trigger = state.lightboxTrigger;
     state.lightboxTrigger = null;
     if (trigger && document.contains(trigger)) trigger.focus();
@@ -981,6 +1050,11 @@
       hideBanner("#compose-error");
     });
     $("#refresh-files").addEventListener("click", loadFiles);
+    $("#files-show-auxiliary").addEventListener("change", (event) => {
+      state.files.showAuxiliary = event.target.checked;
+      localStorage.setItem("linbpq_files_show_auxiliary", String(state.files.showAuxiliary));
+      renderFiles();
+    });
     $("#files-search").addEventListener("input", (event) => {
       state.files.query = event.target.value;
       renderFiles();
@@ -991,6 +1065,38 @@
     });
     $("#file-lightbox-close").addEventListener("click", closeFileLightbox);
     $("#file-lightbox-backdrop").addEventListener("click", closeFileLightbox);
+    document.querySelectorAll("[data-dismiss]").forEach((button) => {
+      button.addEventListener("click", () => hideBanner(`#${button.dataset.dismiss}`));
+    });
+    $("#app-notice").addEventListener("focusin", () => clearTimeout(noticeTimer));
+    $("#file-lightbox-image").addEventListener("load", updateImageZoom);
+    $("#file-zoom-in").addEventListener("click", () => setImageZoom(state.zoom * 1.25));
+    $("#file-zoom-out").addEventListener("click", () => setImageZoom(state.zoom / 1.25));
+    $("#file-zoom-reset").addEventListener("click", () => setImageZoom(1));
+    const viewport = $("#file-lightbox-viewport");
+    viewport.addEventListener("wheel", (event) => {
+      if (!event.deltaY || event.ctrlKey) return;
+      event.preventDefault();
+      const delta = event.deltaMode === 0 ? event.deltaY / 100 : event.deltaY / 3;
+      setImageZoom(state.zoom * 1.25 ** -Math.max(-1, Math.min(1, delta)), event);
+    }, { passive: false });
+    viewport.addEventListener("pointerdown", (event) => {
+      if (imageDrag || !viewport.classList.contains("pannable") || event.button !== 0) return;
+      imageDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
+      viewport.setPointerCapture(event.pointerId);
+      viewport.classList.add("dragging");
+    });
+    viewport.addEventListener("pointermove", (event) => {
+      if (!imageDrag || imageDrag.pointerId !== event.pointerId) return;
+      viewport.scrollLeft = imageDrag.left - (event.clientX - imageDrag.x);
+      viewport.scrollTop = imageDrag.top - (event.clientY - imageDrag.y);
+    });
+    viewport.addEventListener("lostpointercapture", (event) => {
+      if (!imageDrag || imageDrag.pointerId !== event.pointerId) return;
+      imageDrag = null;
+      viewport.classList.remove("dragging");
+    });
+    window.addEventListener("resize", updateImageZoom);
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") closeFileLightbox();
     });

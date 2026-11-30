@@ -54,9 +54,12 @@
         <button class="tab" type="button" data-view="files-view" data-i18n="nav.files">Archivos 7+</button>
       </nav>
 
-      <p id="app-error" class="error banner" role="alert" hidden></p>
-      <p id="app-notice" class="notice banner" role="status" hidden></p>
-      <p id="status-line" class="status-line banner" role="status" hidden></p>
+      <div class="toast-container" role="group" aria-label="Notificaciones" data-i18n-aria-label="common.notifications">
+        <div id="app-error" class="toast error" hidden><span></span><button type="button" data-dismiss="app-error" data-i18n-aria-label="common.dismiss" aria-label="Cerrar">×</button></div>
+        <div id="app-notice" class="toast notice" hidden><span></span><button type="button" data-dismiss="app-notice" data-i18n-aria-label="common.dismiss" aria-label="Cerrar">×</button></div>
+        <span id="app-error-announcement" class="sr-only" role="alert"></span>
+        <span id="app-notice-announcement" class="sr-only" role="status"></span>
+      </div>
 
       <section id="messages-view" class="view card">
         <div class="section-heading">
@@ -87,15 +90,15 @@
             <caption class="sr-only" data-i18n="messages.tableCaption">Lista de mensajes de la BBS</caption>
             <thead>
               <tr>
-                <th class="col-number" data-i18n="messages.number">Nº</th>
+                <th class="col-number">#</th>
+                <th class="col-date" data-i18n="messages.date">Fecha</th>
                 <th class="col-type" data-i18n="messages.type">Tipo</th>
                 <th class="col-status" data-i18n="messages.status">Estado</th>
                 <th class="col-size" data-i18n="messages.size">Tamaño</th>
-                <th class="col-from" data-i18n="messages.from">De</th>
                 <th class="col-to" data-i18n="messages.to">Para</th>
-                <th class="col-route" data-i18n="messages.route">Ruta</th>
+                <th class="col-route" data-i18n-aria-label="messages.route" aria-label="Ruta">@</th>
+                <th class="col-from" data-i18n="messages.from">De</th>
                 <th class="col-subject" data-i18n="messages.subject">Asunto</th>
-                <th class="col-date" data-i18n="messages.date">Fecha</th>
                 <th class="col-actions" data-i18n="messages.actions">Acciones</th>
               </tr>
             </thead>
@@ -134,7 +137,7 @@
         <div class="section-heading">
           <div>
             <h2 data-i18n="compose.title">Redactar mensaje</h2>
-            <p id="compose-subtitle" class="muted" data-i18n="compose.subtitle">LinBPQ importará los mensajes desde Mail/Import/mail.in.</p>
+            <p id="status-line" class="muted status-line" role="status">LinBPQ importará los mensajes desde Mail/Import/mail.in.</p>
             <p id="compose-context" class="compose-context" role="status" hidden></p>
           </div>
         </div>
@@ -186,6 +189,10 @@
             <input id="files-search" type="search" data-i18n-placeholder="files.searchPlaceholder" placeholder="Nombre, MIME o extensión">
           </label>
           <div class="files-controls">
+            <label class="files-auxiliary-toggle">
+              <input id="files-show-auxiliary" type="checkbox">
+              <span data-i18n="files.showAuxiliary">Mostrar auxiliares (.err, .7ix)</span>
+            </label>
             <label>
               <span data-i18n="files.sort">Ordenar</span>
               <select id="files-sort">
@@ -213,8 +220,15 @@
         <h2 id="file-lightbox-title"></h2>
         <button id="file-lightbox-close" class="lightbox-close" type="button" data-i18n-aria-label="files.close" aria-label="Cerrar vista previa">×</button>
       </div>
-      <img id="file-lightbox-image" class="lightbox-image" alt="">
+      <div id="file-lightbox-viewport" class="lightbox-viewport" role="region" data-i18n-aria-label="files.imagePreview" aria-label="Vista previa de imagen" tabindex="0">
+        <img id="file-lightbox-image" class="lightbox-image" alt="" draggable="false">
+      </div>
       <div class="lightbox-footer">
+        <div class="zoom-controls" role="group" data-i18n-aria-label="files.zoom" aria-label="Zoom">
+          <button id="file-zoom-out" class="secondary" type="button" data-i18n-aria-label="files.zoomOut" aria-label="Alejar" disabled>−</button>
+          <button id="file-zoom-reset" class="secondary" type="button" data-i18n="files.zoomReset">Restablecer</button>
+          <button id="file-zoom-in" class="secondary" type="button" data-i18n-aria-label="files.zoomIn" aria-label="Acercar" disabled>+</button>
+        </div>
         <a id="file-lightbox-download" class="primary" data-i18n="files.download">Descargar</a>
       </div>
     </div>
