@@ -69,21 +69,23 @@
           </div>
           <button id="refresh-messages" class="secondary" type="button" data-i18n="common.refresh">Actualizar</button>
         </div>
+        <div id="message-categories" class="tabs message-categories" role="group" data-i18n-aria-label="messages.categories" aria-label="Categorías de mensajes">
+          <button class="tab active" type="button" data-category="" aria-pressed="true" data-i18n="messages.allTypes">Todos</button>
+          <button class="tab" type="button" data-category="B" aria-pressed="false" data-i18n="messages.bulletin">Boletines</button>
+          <button class="tab" type="button" data-category="P" aria-pressed="false" data-i18n="messages.personal">Personales</button>
+          <button class="tab" type="button" data-category="T" aria-pressed="false" data-i18n="messages.ntsmessages">NTS</button>
+          <button class="tab message-favorites-tab" type="button" data-category="starred" aria-pressed="false"><span aria-hidden="true">★</span> <span data-i18n="messages.favorites">Favoritos</span></button>
+        </div>
         <form id="message-filters" class="filters">
           <label>
             <span data-i18n="messages.search">Buscar</span>
             <input name="q" type="search" data-i18n-placeholder="messages.searchPlaceholder" placeholder="Título, origen, destino o ruta">
           </label>
-          <label>
-            <span data-i18n="messages.type">Tipo</span>
-            <select name="type">
-              <option value="" data-i18n="messages.allTypes">Todos</option>
-              <option value="B" data-i18n="messages.bulletin">Boletines</option>
-              <option value="P" data-i18n="messages.private">Privados</option>
-              <option value="T" data-i18n="messages.ntsmessages">NTS</option>
-            </select>
-          </label>
           <button class="secondary filter-submit" type="submit" data-i18n="common.apply">Aplicar</button>
+          <label class="message-unread-filter">
+            <input id="message-unread" name="unread" type="checkbox">
+            <span data-i18n="messages.unreadOnly">Solo no leídos</span>
+          </label>
         </form>
         <div class="table-wrap">
           <table class="messages-table">
@@ -105,11 +107,14 @@
             <tbody id="messages-body"></tbody>
           </table>
         </div>
-        <div id="messages-empty" class="empty" hidden data-i18n="messages.empty">No hay mensajes para mostrar.</div>
+        <div id="messages-empty" class="empty" role="status" hidden></div>
         <div class="pagination">
           <button id="previous-page" class="secondary" type="button" data-i18n="common.previous">Anterior</button>
           <span id="page-label"></span>
           <button id="next-page" class="secondary" type="button" data-i18n="common.next">Siguiente</button>
+        </div>
+        <div class="message-history">
+          <button id="clear-read-history" class="link-button" type="button" data-i18n="messages.clearHistory">Borrar historial de lectura</button>
         </div>
       </section>
 
@@ -122,6 +127,8 @@
         </div>
         <dl id="detail-meta" class="message-meta"></dl>
         <div class="detail-actions">
+          <button id="detail-star" class="secondary message-star" type="button" hidden></button>
+          <button id="detail-read" class="secondary" type="button" hidden></button>
           <button id="detail-reply" class="secondary" type="button" data-i18n="messages.reply">Responder</button>
           <button id="detail-copy" class="secondary" type="button" data-i18n="messages.copy">Copiar</button>
         </div>

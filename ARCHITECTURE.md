@@ -73,6 +73,18 @@ Name^Address^HomeBBS^QRA^pass^ZIP^CMSPass^lastmsg^flags^PageLen^BBSNumber^RMSSSI
 - Keep passwords in memory only; never serialize them.
 - The legacy binary `BPQBBSUsers.dat` format is not supported in Stage 1. Fail with a clear error if `BBSUsers` is missing.
 
+## Per-user message state
+
+LinBPQPages keeps read and starred marks separate from LinBPQ's statuses. The state directory is configured with `--state-dir` or `LINBPQPAGES_STATE_DIR`. By default it is under `$XDG_STATE_HOME/linbpqpages` (or `$HOME/.local/state/linbpqpages`), with a subdirectory named after the SHA-256 digest of the resolved BBS directory. It must be private and outside both the BBS directory and the configured gallery. One application process holds an advisory lock on the state directory's `.lock` file.
+
+Each callsign has a JSON file named after the SHA-256 digest of its uppercase form. The file maps message keys to `read`, `starred`, and optional `absent_since` (Unix seconds). It contains no message content. Updates are serialized and replace the file atomically; list requests use an immutable map from memory. The list checks visibility and all filters before counting and paginating.
+
+The message key hashes the type, size, receipt and creation timestamps, BID, sender, recipient, source BBS, route, and title from the index. LinBPQ's `Renumber_Messages` in `Housekeeping.c` changes the number but leaves these fields intact. `BBSUtilities.c` can accept a repeated BID for private mail, so a BID alone is insufficient. Records with equal keys in the current index cannot be marked, even if only one is visible to a particular user. If an index edit changes a field used in the key, the edited message has a new identity for this feature.
+
+List and detail responses expose `read`, `starred`, and `mark_key` if usable. The client sends `PATCH /api/messages/{num}/state` with that key and at least one boolean (`read` or `starred`). The server requires authentication, checks the same-origin policy and current message visibility, and rejects mismatched keys rather than applying a mark to a reused number. Opening a detail with a body sets `read=true` through this endpoint; detail GETs, reply/copy previews, and attachment reads make no changes. `DELETE /api/messages/read-history` clears only the caller's read marks.
+
+At startup and on a daily cycle, maintenance compares saved keys against the complete, stable `DIRMES.SYS` index. It skips unreadable or incomplete indexes rather than relying on the read-only fallback cache. Absent marks are removed after another observation at least 24 hours later; reappearance in a maintenance scan resets that interval. An indexed record can retain its mark even if its body is missing or its status hides it from the user.
+
 ## Outbound message queue
 
 The import record format is `SP DEST [@ ROUTE] < SOURCE [$BID]`, followed by the subject on the next line, the message body, and `/EX`. Use `SB` instead of `SP` for bulletins. `DEST` and `SOURCE` callsigns are up to 6 characters; `ROUTE` is up to 40 characters. LinBPQ truncates the subject to 60 bytes, so validate these limits before writing. Reject control characters, NULs, multiline fields, recipient delimiters, and any body line equal to `/EX`.

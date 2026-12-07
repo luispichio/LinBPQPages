@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
@@ -43,6 +44,14 @@ func main() {
 	}
 
 	handler := api.NewServer(store, cfg.SessionTTL, web.Handler(), logger)
+	stateLock, err := handler.EnableMessageState(cfg.StateDir)
+	if err != nil {
+		logger.Fatalf("estado de mensajes: %v", err)
+	}
+	defer stateLock.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go handler.RunMessageStateCleanup(ctx)
 	server := &http.Server{
 		Addr:              cfg.Listen,
 		Handler:           handler,

@@ -13,6 +13,7 @@ type Config struct {
 	Listen       string
 	MailConfig   string
 	SevenPlusDir string
+	StateDir     string
 	SessionTTL   time.Duration
 }
 
@@ -39,6 +40,7 @@ func Parse(args []string, getenv func(string) string) (Config, error) {
 	listen := flags.String("listen", defaults.Listen, "dirección HTTP de escucha")
 	mailConfig := flags.String("mail-cfg", envOr(getenv, "LINBPQPAGES_MAIL_CFG", ""), "archivo linmail.cfg (por defecto: <bpq-dir>/linmail.cfg)")
 	sevenPlusDir := flags.String("sevenplus-dir", envOr(getenv, "LINBPQPAGES_SEVENPLUS_DIR", ""), "directorio de archivos decodificados 7+ (por defecto: <bpq-dir>/HTML/7plus)")
+	stateDir := flags.String("state-dir", envOr(getenv, "LINBPQPAGES_STATE_DIR", ""), "directorio privado del estado web (por defecto: bajo XDG_STATE_HOME)")
 	ttl := flags.Duration("session-ttl", defaults.SessionTTL, "duración de las sesiones")
 	if err := flags.Parse(args); err != nil {
 		return Config{}, err
@@ -66,6 +68,7 @@ func Parse(args []string, getenv func(string) string) (Config, error) {
 		Listen:       *listen,
 		MailConfig:   *mailConfig,
 		SevenPlusDir: *sevenPlusDir,
+		StateDir:     *stateDir,
 		SessionTTL:   *ttl,
 	}, nil
 }

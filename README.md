@@ -6,6 +6,7 @@ A web application for reading and composing messages on a [LinBPQ](https://www.c
 
 - Sign in with a callsign and password from `BBSUsers` in `linmail.cfg`.
 - Browse a paginated, searchable message list from `DIRMES.SYS`, following LinBPQ privacy rules.
+- Browse All, Bulletins, Personal, NTS, or Favorites and narrow any view to unread messages. Favorites and read history follow your callsign across devices.
 - Read messages from `Mail/m_%06d.mes`, including `R:` headers, RFC822/MIME content, and downloadable B2 attachments (with safe previews for raster images).
 - Automatic character-set detection for legacy messages (UTF-8, CP437, CP1251, Windows-1252), including DOS box-drawing art.
 - Compose private messages (`SP`) or bulletins (`SB`) through `Mail/Import/mail.in`, with an indication of the configured import interval.
@@ -16,7 +17,7 @@ A web application for reading and composing messages on a [LinBPQ](https://www.c
 
 - Go backend using **only the standard library**, with a vanilla HTML/CSS/JS frontend embedded via `go:embed`.
 - Reads `DIRMES.SYS`, `Mail/*.mes`, `linmail.cfg`, and `HTML/7plus/`.
-- The only write is an append to `Mail/Import/mail.in`. The application does not modify messages, the index, configuration, or 7+ files.
+- The only write in the LinBPQ directory is an append to `Mail/Import/mail.in`. Favorites and read marks are kept separately in a private application state directory.
 - Sessions are kept in memory and use an `httpOnly`, `SameSite=Lax` cookie.
 - The LinBPQ JSON API is not used: it currently exposes neither message bodies nor a sufficient message-submission endpoint.
 - Detailed on-disk formats, message parsing, user-record fields, and queue/import behavior are documented in [`ARCHITECTURE.md`](ARCHITECTURE.md).
@@ -43,7 +44,12 @@ Configure it with `--help` or environment variables:
 | `--listen` | `LINBPQPAGES_LISTEN` | `:8081` | HTTP listen address. |
 | `--mail-cfg` | `LINBPQPAGES_MAIL_CFG` | `<bpq-dir>/linmail.cfg` | BBS configuration. Relative paths are resolved from `bpq-dir`. |
 | `--sevenplus-dir` | `LINBPQPAGES_SEVENPLUS_DIR` | `<bpq-dir>/HTML/7plus` | Decoded 7+ files. |
+| `--state-dir` | `LINBPQPAGES_STATE_DIR` | `$XDG_STATE_HOME/linbpqpages/<instance-id>` | Persistent web state. If `XDG_STATE_HOME` is unset or relative, uses `$HOME/.local/state` as its base. |
 | `--session-ttl` | `LINBPQPAGES_SESSION_TTL` | `8h` | Lifetime of in-memory sessions. |
+
+The state directory must be writable by the service account, private (`0700`), outside LinBPQ and the 7+ gallery, and dedicated to one instance. The default instance ID is derived from the resolved BBS directory. For a service with no writable home directory, set `--state-dir` explicitly. Back up that directory to preserve favorites and read history.
+
+Opening a message with an available body marks it as read. You can mark it unread again in the detail view, or use **Clear read history** below the list to make all messages unread again while keeping your favorites. Favorites remain subject to the BBS retention policy: if LinBPQ removes a message, its favorite disappears from the list, and the application later removes the orphaned marks.
 
 Tests and lint:
 
@@ -64,12 +70,16 @@ The API uses UTF-8 JSON. All endpoints except `POST /api/login` require a sessio
 | `POST` | `/api/logout` | Sign out. |
 | `GET` | `/api/me` | Authenticated user. |
 | `GET` | `/api/status` | BBS, import interval/status, queue size, and index counters. |
-| `GET` | `/api/messages` | Filtered list; `type`, `q`, `page`, `page_size` (maximum 200). |
+| `GET` | `/api/messages` | Filtered list; `type`, `q`, `starred=true`, `unread=true`, `page`, `page_size` (maximum 200). |
 | `GET` | `/api/messages/{num}` | Metadata, routes, text, and attachment metadata. |
+| `PATCH` | `/api/messages/{num}/state` | `{mark_key,read?,starred?}` → update one or both boolean marks. |
+| `DELETE` | `/api/messages/read-history` | Clear the signed-in user's read marks, preserving their stars. |
 | `GET` | `/api/messages/{num}/attachments/{index}` | Download an attachment after checking message visibility. |
 | `POST` | `/api/messages` | `{type:P\|B,to,via,title,body}` → enqueue a message. |
 | `GET` | `/api/files` | List 7+ files. |
 | `GET` | `/api/files/{name}` | Download a 7+ file; only regular basenames are accepted, and symlinks are rejected. |
+
+List entries and detail metadata return `read`, `starred`, and a `mark_key` when the record can be identified unambiguously. `GET` does not change read history. To mark a message, send its `mark_key` back with the current message number; a stale key or ambiguous reference returns `409` for a visible record. Hidden or missing records return `404`.
 
 ## Security
 
@@ -105,8 +115,6 @@ design/fixtures/        # synthetic/sanitized examples for tests and development
 - Message list
   - Sort by columns
   - Infinite scrolling
-  - Favorite / starred
-  - Read-message history and filtering by "unread"
 - Messaging
   - File sending (7+ conversion)
   - Markdown support

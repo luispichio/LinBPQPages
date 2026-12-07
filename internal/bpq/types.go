@@ -41,6 +41,9 @@ type Message struct {
 	UTF8      bool   `json:"utf8"`
 	CreatedAt int64  `json:"created_at,omitempty"`
 	ChangedAt int64  `json:"changed_at,omitempty"`
+
+	StateKey          string `json:"-"`
+	StateKeyAmbiguous bool   `json:"-"`
 }
 
 type Attachment struct {

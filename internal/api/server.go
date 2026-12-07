@@ -25,11 +25,12 @@ const (
 )
 
 type Server struct {
-	store      *bpq.Store
-	sessions   *sessions
-	static     http.Handler
-	logger     *log.Logger
-	sessionTTL time.Duration
+	store        *bpq.Store
+	sessions     *sessions
+	static       http.Handler
+	logger       *log.Logger
+	sessionTTL   time.Duration
+	messageState *messageStateStore
 }
 
 func NewServer(store *bpq.Store, sessionTTL time.Duration, static http.Handler, logger *log.Logger) *Server {
@@ -98,6 +99,11 @@ func serveAPI(s *Server, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.messages(w, r)
+	case r.URL.Path == "/api/messages/read-history":
+		if !s.requireUser(w, r) {
+			return
+		}
+		s.clearReadHistory(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/messages/"):
 		if !s.requireUser(w, r) {
 			return
@@ -253,7 +259,20 @@ func (s *Server) listMessages(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	typeFilter := strings.ToUpper(strings.TrimSpace(query.Get("type")))
 	textFilter := strings.ToLower(strings.TrimSpace(query.Get("q")))
-	filtered := make([]bpq.Message, 0, len(all))
+	unreadOnly := query.Get("unread") == "true"
+	starredOnly := query.Get("starred") == "true"
+	page, pageSize, err := pagination(query)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	marks, err := s.messageMarks(user)
+	if err != nil {
+		s.messageStateError(w, err)
+		return
+	}
+	items := make([]markedMessage, 0, pageSize)
+	total := 0
 	for _, message := range all {
 		if !messageVisibleTo(message, user) {
 			continue
@@ -268,29 +287,18 @@ func (s *Server) listMessages(w http.ResponseWriter, r *http.Request) {
 			!strings.Contains(strings.ToLower(message.BID), textFilter) {
 			continue
 		}
-		filtered = append(filtered, message)
-	}
-	page, pageSize, err := pagination(query)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	start := len(filtered)
-	totalPages := (len(filtered) + pageSize - 1) / pageSize
-	if page <= totalPages {
-		start = (page - 1) * pageSize
-	}
-	end := start + pageSize
-	if end > len(filtered) {
-		end = len(filtered)
-	}
-	items := filtered[start:end]
-	if items == nil {
-		items = []bpq.Message{}
+		item := s.markedMessage(message, marks)
+		if unreadOnly && item.Read || starredOnly && !item.Starred {
+			continue
+		}
+		if total/pageSize == page-1 {
+			items = append(items, item)
+		}
+		total++
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"messages": items, "page": page, "page_size": pageSize,
-		"total": len(filtered), "total_pages": totalPages,
+		"total": total, "total_pages": (total + pageSize - 1) / pageSize,
 	})
 }
 
@@ -313,6 +321,10 @@ func pagination(query url.Values) (int, int, error) {
 }
 
 func (s *Server) message(w http.ResponseWriter, r *http.Request) {
+	if strings.HasSuffix(r.URL.Path, "/state") {
+		s.updateMessageState(w, r)
+		return
+	}
 	if r.Method != http.MethodGet {
 		methodNotAllowed(w, http.MethodGet)
 		return
@@ -360,8 +372,13 @@ func (s *Server) message(w http.ResponseWriter, r *http.Request) {
 	for index := range body.Attachments {
 		body.Attachments[index].URL = fmt.Sprintf("/api/messages/%d/attachments/%d", number, body.Attachments[index].Index)
 	}
+	marks, err := s.messageMarks(user)
+	if err != nil {
+		s.messageStateError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"message": message, "body": body, "body_available": bodyAvailable,
+		"message": s.markedMessage(current, marks), "body": body, "body_available": bodyAvailable,
 	})
 }
 
@@ -412,12 +429,17 @@ func (s *Server) findMessage(number int64) (bpq.Message, bool, error) {
 	if err != nil {
 		return bpq.Message{}, false, err
 	}
+	message, found := findMessageNumber(messages, number)
+	return message, found, nil
+}
+
+func findMessageNumber(messages []bpq.Message, number int64) (bpq.Message, bool) {
 	for _, message := range messages {
 		if message.Number == number {
-			return message, true, nil
+			return message, true
 		}
 	}
-	return bpq.Message{}, false, nil
+	return bpq.Message{}, false
 }
 
 func sameMessageIdentity(left, right bpq.Message) bool {

@@ -8,7 +8,7 @@ A sister web application to LinFBBPages for a LinBPQ instance. Stage 1 includes 
 
 - Data is read directly from the filesystem; the LinBPQ HTTP API does not provide message bodies or submission.
 - Go standard-library-only; vanilla frontend with no build/npm step, embedded with `go:embed`; English/Spanish UI.
-- The only write beneath the BBS directory is an append to `Mail/Import/mail.in`.
+- The only write beneath the BBS directory is an append to `Mail/Import/mail.in`. Keep per-user message state outside the BBS directory and the configured 7+ gallery.
 - Do not copy configuration, passwords, or real messages into `design/fixtures/`. Project fixtures must be synthetic.
 
 ## Project structure and commands
@@ -78,7 +78,13 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for detailed record layouts, `linmail.c
 - Inaccessible message details and attachments return `404` to avoid confirming that they exist.
 - All API endpoints except login require authentication. Never trust a frontend-supplied ID or filename without validating it and rechecking visibility.
 
-API: `POST /api/login`, `POST /api/logout`, `GET /api/me`, `GET /api/status`, `GET/POST /api/messages`, `GET /api/messages/{num}`, `GET /api/messages/{num}/attachments/{index}`, `GET /api/files`, `GET /api/files/{name}`.
+API: `POST /api/login`, `POST /api/logout`, `GET /api/me`, `GET /api/status`, `GET/POST /api/messages`, `GET /api/messages/{num}`, `PATCH /api/messages/{num}/state`, `DELETE /api/messages/read-history`, `GET /api/messages/{num}/attachments/{index}`, `GET /api/files`, `GET /api/files/{name}`.
+
+### Per-user message state
+
+- `--state-dir` / `LINBPQPAGES_STATE_DIR` configures the private JSON directory. Use the authenticated callsign, check message visibility and the current marking key for writes, and apply `starred`/`unread` before pagination.
+- Do not change LinBPQ message statuses or mark messages read as a side effect of a GET. Read history and favorites are independent.
+- Cleanup uses the complete validated index, never a visibility-filtered view or a stale fallback. Remove orphaned marks only after confirming absence at least 24 hours later. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for key and state formats.
 
 ## Gallery and filesystem
 

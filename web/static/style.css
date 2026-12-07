@@ -229,8 +229,12 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .toast button:hover { border-color: currentColor; }
 .section-heading .status-line.warning { color: var(--danger); }
 
-.filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(145px, .3fr) auto; align-items: end; gap: 12px; margin-bottom: 18px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+.message-categories { flex-wrap: wrap; }
+.message-categories .message-favorites-tab span:first-child { color: var(--accent-ink); }
+.filters { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 12px; margin-bottom: 18px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
 .filter-submit { min-height: 43px; }
+.message-unread-filter { display: flex; align-items: center; gap: 8px; min-height: 43px; cursor: pointer; }
+.message-unread-filter input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--primary); }
 
 .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; background: var(--card-strong); }
 table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: .88rem; }
@@ -249,7 +253,7 @@ tbody tr:hover { background: var(--primary-soft); }
 .messages-table .col-size { width: 69px; }
 .messages-table .col-from, .messages-table .col-to { width: 78px; }
 .messages-table .col-route { width: 86px; }
-.messages-table .col-actions { width: 110px; text-align: right; }
+.messages-table .col-actions { width: 140px; text-align: right; }
 .messages-table td.col-number, .messages-table td.col-type, .messages-table td.col-status,
 .messages-table td.col-size, .messages-table td.col-route {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -257,9 +261,14 @@ tbody tr:hover { background: var(--primary-soft); }
 }
 .messages-table td.col-from, .messages-table td.col-to, .messages-table td.col-route { overflow: hidden; text-overflow: ellipsis; }
 .messages-table .table-link { display: block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+.messages-table .table-link:not(.message-unread) { font-weight: 550; }
+.message-unread::before { display: inline-block; width: .4em; height: .4em; margin: 0 .45em .12em 0; border-radius: 50%; background: var(--primary); content: ""; }
 .message-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .message-action { padding: 5px 7px; border-color: var(--line); background: transparent; color: var(--primary); font-size: .72rem; line-height: 1.15; }
 .message-action:hover { border-color: var(--primary); background: var(--primary-soft); }
+.message-star { min-width: 30px; color: var(--accent-ink); font-size: 1rem; line-height: 1; }
+.message-star[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.message-star[aria-disabled="true"], #detail-read[aria-disabled="true"] { opacity: .6; cursor: wait; }
 .message-mobile-cell { display: none; }
 .message-mobile-entry { display: grid; min-width: 0; gap: 6px; }
 .message-mobile-meta {
@@ -293,14 +302,16 @@ tbody tr:hover { background: var(--primary-soft); }
 .message-mobile-subject .table-link { display: block; flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
 .message-mobile-subject .message-row-actions { flex: 0 0 auto; }
 .message-mobile-subject .message-action { padding: 5px 6px; font-size: .68rem; }
+.message-mobile-subject .message-star { min-width: 32px; font-size: 1rem; }
 .empty { margin-top: 14px; padding: 35px 10px; border: 1px dashed var(--line-strong); border-radius: 9px; color: var(--muted); text-align: center; }
 .pagination { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 20px; color: var(--muted); font-size: .88rem; }
 .pagination button { min-width: 92px; }
+.message-history { margin-top: 16px; text-align: right; font-size: .8rem; }
 
 .message-meta { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0 0 22px; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
 .message-meta dt { color: var(--muted); font-weight: 750; }
 .message-meta dd { margin: 0; overflow-wrap: anywhere; }
-.detail-actions { display: flex; justify-content: flex-end; gap: 8px; margin: -10px 0 18px; }
+.detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: -10px 0 18px; }
 .compose-context { margin: 9px 0 0; color: var(--primary); font-size: .88rem; font-weight: 650; }
 .routing { margin-bottom: 16px; padding: 12px 14px; border-left: 3px solid var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem; overflow-wrap: anywhere; }
 .routing strong { display: block; margin-bottom: 5px; font-family: inherit; }
@@ -369,7 +380,9 @@ tbody tr:hover { background: var(--primary-soft); }
   .user-badge { max-width: 180px; }
   .tabs { overflow-x: auto; }
   .tab { flex: 1; min-width: max-content; white-space: nowrap; }
-  .filters { grid-template-columns: 1fr; align-items: stretch; }
+  .message-categories .tab { flex: 0 0 auto; min-height: 40px; padding-inline: 10px; font-size: .84rem; }
+  .filters { grid-template-columns: minmax(0, 1fr) auto; }
+  .message-unread-filter { grid-column: 1 / -1; min-height: 32px; }
   .filter-submit { width: 100%; }
   .files-toolbar { grid-template-columns: 1fr; }
   .files-controls { justify-content: space-between; }
@@ -390,6 +403,7 @@ tbody tr:hover { background: var(--primary-soft); }
   .messages-table tbody tr:last-child { border-bottom: 0; }
   .messages-table td.message-desktop-cell { display: none; }
   .messages-table td.message-mobile-cell { display: block; padding: 0; border: 0; white-space: normal; }
+  .message-mobile-subject .message-star { min-width: 36px; min-height: 34px; }
   .detail-actions { justify-content: stretch; }
   .detail-actions button { flex: 1; }
 }

@@ -40,6 +40,7 @@ type configCache struct {
 
 type messagesCache struct {
 	stamp        fileStamp
+	file         os.FileInfo
 	latestNumber int64
 	messages     []Message
 	valid        bool
@@ -109,6 +110,10 @@ func NewStore(root, configPath, filesPath string) (*Store, error) {
 
 func (s *Store) Root() string {
 	return s.root
+}
+
+func (s *Store) GalleryRoot() string {
+	return s.filesPath
 }
 
 func (s *Store) Layout() Layout {

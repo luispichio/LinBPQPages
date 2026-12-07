@@ -13,6 +13,7 @@ func TestParseDefaultsAndEnvironment(t *testing.T) {
 		"LINBPQPAGES_SESSION_TTL":   "2h",
 		"LINBPQPAGES_MAIL_CFG":      "",
 		"LINBPQPAGES_SEVENPLUS_DIR": "",
+		"LINBPQPAGES_STATE_DIR":     "/srv/linbpqpages",
 	}
 	config, err := Parse(nil, func(key string) string { return environment[key] })
 	if err != nil {
@@ -23,6 +24,7 @@ func TestParseDefaultsAndEnvironment(t *testing.T) {
 		Listen:       "127.0.0.1:8081",
 		MailConfig:   "/srv/bpq/linmail.cfg",
 		SevenPlusDir: "/srv/bpq/HTML/7plus",
+		StateDir:     "/srv/linbpqpages",
 		SessionTTL:   2 * time.Hour,
 	}
 	if !reflect.DeepEqual(config, want) {
@@ -33,8 +35,13 @@ func TestParseDefaultsAndEnvironment(t *testing.T) {
 func TestParseFlagsOverrideEnvironment(t *testing.T) {
 	config, err := Parse([]string{
 		"--bpq-dir", "/opt/node", "--listen", ":8099", "--mail-cfg", "conf/custom.cfg",
-		"--sevenplus-dir", "/srv/decoded", "--session-ttl", "45m",
-	}, func(string) string { return "" })
+		"--sevenplus-dir", "/srv/decoded", "--state-dir", "/srv/web-state", "--session-ttl", "45m",
+	}, func(key string) string {
+		if key == "LINBPQPAGES_STATE_DIR" {
+			return "/old/state"
+		}
+		return ""
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,6 +50,7 @@ func TestParseFlagsOverrideEnvironment(t *testing.T) {
 		Listen:       ":8099",
 		MailConfig:   "conf/custom.cfg",
 		SevenPlusDir: "/srv/decoded",
+		StateDir:     "/srv/web-state",
 		SessionTTL:   45 * time.Minute,
 	}
 	if !reflect.DeepEqual(config, want) {

@@ -1,7 +1,10 @@
 package bpq
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -11,6 +14,15 @@ import (
 )
 
 func (s *Store) Messages() ([]Message, error) {
+	return s.messages(true)
+}
+
+// FreshMessages rechaza la copia de respaldo cuando el índice no se puede validar.
+func (s *Store) FreshMessages() ([]Message, error) {
+	return s.messages(false)
+}
+
+func (s *Store) messages(allowStale bool) ([]Message, error) {
 	path := filepath.Join(s.root, "DIRMES.SYS")
 	info, err := os.Stat(path)
 	if err != nil {
@@ -23,23 +35,24 @@ func (s *Store) Messages() ([]Message, error) {
 
 	s.messagesMu.Lock()
 	defer s.messagesMu.Unlock()
-	if s.messagesCache.valid && s.messagesCache.stamp == currentStamp {
+	if s.messagesCache.valid && s.messagesCache.stamp == currentStamp && os.SameFile(s.messagesCache.file, info) {
 		return cloneMessages(s.messagesCache.messages), nil
 	}
 	data, err := readStableFile(path, maxIndexSize)
 	if err != nil {
-		return s.staleMessages(err)
+		return s.staleMessages(err, allowStale)
 	}
 	latest, messages, err := parseDirmes(data, s.layout)
 	if err != nil {
-		return s.staleMessages(err)
+		return s.staleMessages(err, allowStale)
 	}
 	after, err := os.Stat(path)
-	if err != nil || stamp(after) != currentStamp {
-		return s.staleMessages(errors.New("DIRMES.SYS cambió durante la lectura"))
+	if err != nil || stamp(after) != currentStamp || !os.SameFile(info, after) {
+		return s.staleMessages(errors.New("DIRMES.SYS cambió durante la lectura"), allowStale)
 	}
 	s.messagesCache = messagesCache{
 		stamp:        currentStamp,
+		file:         after,
 		latestNumber: latest,
 		messages:     messages,
 		valid:        true,
@@ -47,8 +60,8 @@ func (s *Store) Messages() ([]Message, error) {
 	return cloneMessages(messages), nil
 }
 
-func (s *Store) staleMessages(cause error) ([]Message, error) {
-	if s.messagesCache.valid {
+func (s *Store) staleMessages(cause error, allowStale bool) ([]Message, error) {
+	if allowStale && s.messagesCache.valid {
 		log.Printf("DIRMES.SYS temporalmente ilegible; se sirve la última lectura válida: %v", cause)
 		return cloneMessages(s.messagesCache.messages), nil
 	}
@@ -76,6 +89,7 @@ func parseDirmes(data []byte, layout Layout) (int64, []Message, error) {
 	}
 
 	messages := make([]Message, 0, messageCount)
+	stateKeys := make(map[string]int, messageCount)
 	for offset := layout.RecordSize; offset < len(data); offset += layout.RecordSize {
 		record := data[offset : offset+layout.RecordSize]
 		typeByte := record[layout.Type.Offset]
@@ -105,12 +119,32 @@ func parseDirmes(data []byte, layout Layout) (int64, []Message, error) {
 		if message.Number <= 0 {
 			continue
 		}
+		message.StateKey = messageStateKey(record, layout)
+		stateKeys[message.StateKey]++
 		messages = append(messages, message)
+	}
+	for i := range messages {
+		messages[i].StateKeyAmbiguous = stateKeys[messages[i].StateKey] > 1
 	}
 	sort.Slice(messages, func(i, j int) bool {
 		return messages[i].Number > messages[j].Number
 	})
 	return latestNumber, messages, nil
+}
+
+// La renumeración modifica el número pero no estos campos. Se conservan los
+// bytes originales del texto para que la detección de codificación no afecte la clave.
+func messageStateKey(record []byte, layout Layout) string {
+	hash := sha256.New()
+	for _, field := range []Field{layout.Type, layout.Length, layout.DateReceived, layout.DateCreated} {
+		hash.Write(record[field.Offset : field.Offset+field.Size])
+	}
+	for _, field := range []Field{layout.BID, layout.From, layout.To, layout.BBSFrom, layout.Via, layout.Title} {
+		value, _, _ := bytes.Cut(record[field.Offset:field.Offset+field.Size], []byte{0})
+		hash.Write(bytesTrimRight(value, " \t\r\n"))
+		hash.Write([]byte{0})
+	}
+	return hex.EncodeToString(hash.Sum(nil))
 }
 
 func readSigned(record []byte, field Field) int64 {

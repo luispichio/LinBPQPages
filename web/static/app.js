@@ -7,6 +7,8 @@
     status: null,
     page: 1,
     totalPages: 1,
+    messageCategory: "",
+    pendingMarks: new Set(),
     view: "messages-view",
     detail: null,
     composeContext: null,
@@ -21,6 +23,7 @@
     zoom: 1
   };
   let messageLoadToken = 0;
+  let messageListToken = 0;
   let noticeTimer = null;
   let imageDrag = null;
 
@@ -109,6 +112,8 @@
       loadMessages();
     } else if (!$("#app-view").hidden && state.view === "files-view") {
       renderFiles();
+    } else if (!$("#app-view").hidden && state.view === "message-detail" && state.detail) {
+      renderDetailMarks();
     }
   }
 
@@ -134,11 +139,18 @@
 
   function showLogin() {
     messageLoadToken++;
+    messageListToken++;
     clearRouteHistory();
     closeFileLightbox();
     $("#login-view").hidden = false;
     $("#app-view").hidden = true;
     state.user = null;
+    state.detail = null;
+    state.pendingMarks = new Set();
+    state.page = 1;
+    setMessageCategory("");
+    $("#message-filters").reset();
+    $("#messages-body").replaceChildren();
     state.status = null;
     renderStatus();
     hideBanner("#app-error");
@@ -215,7 +227,7 @@
     document.querySelectorAll(".view").forEach((element) => {
       element.hidden = element.id !== view;
     });
-    document.querySelectorAll(".tab").forEach((button) => {
+    document.querySelectorAll(".tab[data-view]").forEach((button) => {
       button.classList.toggle("active", button.dataset.view === view);
       if (button.dataset.view === view) {
         button.setAttribute("aria-current", "page");
@@ -331,28 +343,49 @@
   }
 
   async function loadMessages() {
-    messageLoadToken++;
-    if ($("#messages-view").hidden) return;
+    if (!state.user || state.view !== "messages-view") return;
+    const token = ++messageListToken;
     const form = new FormData($("#message-filters"));
     const params = new URLSearchParams({ page: String(state.page), page_size: "50" });
     if (form.get("q")) params.set("q", form.get("q"));
-    if (form.get("type")) params.set("type", form.get("type"));
+    if (state.messageCategory === "starred") params.set("starred", "true");
+    else if (state.messageCategory) params.set("type", state.messageCategory);
+    if (form.get("unread")) params.set("unread", "true");
     try {
       const data = await request(`/api/messages?${params}`);
+      if (token !== messageListToken || state.view !== "messages-view") return;
       state.totalPages = Math.max(1, data.total_pages || 1);
+      if (state.page > state.totalPages) {
+        state.page = state.totalPages;
+        return loadMessages();
+      }
       renderMessages(data.messages || []);
       $("#page-label").textContent = format("messages.page", { page: state.page, pages: state.totalPages });
       $("#previous-page").disabled = state.page <= 1;
       $("#next-page").disabled = state.page >= state.totalPages;
     } catch (error) {
-      handleError(error);
+      if (token === messageListToken) handleError(error);
     }
+  }
+
+  function setMessageCategory(category) {
+    state.messageCategory = category;
+    document.querySelectorAll("#message-categories button").forEach((button) => {
+      const selected = button.dataset.category === category;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-pressed", selected);
+    });
   }
 
   function renderMessages(messages) {
     const body = $("#messages-body");
+    const focusedStar = body.contains(document.activeElement) ? document.activeElement : null;
     body.replaceChildren();
-    $("#messages-empty").hidden = messages.length !== 0;
+    const empty = $("#messages-empty");
+    empty.hidden = messages.length !== 0;
+    const noFavoriteFilters = state.messageCategory === "starred" &&
+      !$("#message-unread").checked && !$("#message-filters input[name=q]").value.trim();
+    empty.textContent = translate(noFavoriteFilters ? "messages.emptyFavorites" : "messages.empty");
     messages.forEach((message) => {
       const row = document.createElement("tr");
 
@@ -381,7 +414,7 @@
 
       const subject = document.createElement("td");
       subject.className = "message-desktop-cell col-subject";
-      subject.appendChild(createMessageLink(title, message.number));
+      subject.appendChild(createMessageLink(title, message));
       row.appendChild(subject);
 
       const actionCell = document.createElement("td");
@@ -408,7 +441,7 @@
       mobileEntry.appendChild(mobileMeta);
       const mobileSubject = document.createElement("div");
       mobileSubject.className = "message-mobile-subject";
-      mobileSubject.appendChild(createMessageLink(title, message.number));
+      mobileSubject.appendChild(createMessageLink(title, message));
       mobileSubject.appendChild(createMessageActions(message));
       mobileEntry.appendChild(mobileSubject);
       mobileCell.appendChild(mobileEntry);
@@ -416,6 +449,12 @@
 
       body.appendChild(row);
     });
+    if (focusedStar && focusedStar.dataset.starKey) {
+      const cellClass = focusedStar.closest("td").classList.contains("message-mobile-cell")
+        ? "message-mobile-cell" : "message-desktop-cell";
+      const replacement = body.querySelector(`.${cellClass} [data-star-key="${focusedStar.dataset.starKey}"]`);
+      (replacement || $("#message-categories button.active")).focus();
+    }
   }
 
   function createMessageCell(className, value, fullValue) {
@@ -428,24 +467,93 @@
     return cell;
   }
 
-  function createMessageLink(title, number) {
+  function createMessageLink(title, message) {
     const button = document.createElement("button");
     button.className = "table-link";
     button.type = "button";
     button.textContent = title;
     button.title = title;
-    button.addEventListener("click", () => loadMessage(number));
+    if (!message.read) {
+      button.classList.add("message-unread");
+      button.setAttribute("aria-label", format("messages.unreadSubject", { subject: title }));
+    }
+    button.addEventListener("click", () => loadMessage(message.number));
     return button;
   }
 
   function createMessageActions(message) {
     const actions = document.createElement("div");
     actions.className = "message-row-actions";
+    if (message.mark_key) {
+      const star = document.createElement("button");
+      star.type = "button";
+      star.className = "message-action message-star";
+      star.dataset.starKey = message.mark_key;
+      renderStar(star, message);
+      star.addEventListener("click", () => changeMessageMarks(message, { starred: !message.starred }, star));
+      actions.appendChild(star);
+    }
     actions.append(
       createMessageActionButton("reply", message),
       createMessageActionButton("copy", message)
     );
     return actions;
+  }
+
+  function renderStar(button, message) {
+    button.textContent = message.starred ? "★" : "☆";
+    button.title = translate(message.starred ? "messages.removeFavorite" : "messages.addFavorite");
+    button.setAttribute("aria-label", translate("messages.favorite"));
+    button.setAttribute("aria-pressed", Boolean(message.starred));
+  }
+
+  async function changeMessageMarks(message, change, button) {
+    const user = state.user;
+    const pending = state.pendingMarks;
+    if (!user || !message.mark_key || pending.has(message.mark_key)) return;
+    pending.add(message.mark_key);
+    if (button) button.setAttribute("aria-disabled", "true");
+    if (state.detail?.message === message) renderDetailMarks();
+    try {
+      const result = await request(`/api/messages/${encodeURIComponent(message.number)}/state`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ mark_key: message.mark_key, ...change })
+      });
+      if (state.user !== user) return;
+      Object.assign(message, result);
+      if (state.detail?.message.mark_key === message.mark_key) Object.assign(state.detail.message, result);
+      if (button?.classList.contains("message-star")) renderStar(button, message);
+      if (state.view === "messages-view") loadMessages();
+    } catch (error) {
+      if (state.user !== user) return;
+      if (error.sessionExpired) handleError(error);
+      else showBanner("#app-error", translate(error.status === 404 || error.status === 409 ? "messages.stateConflict" : "messages.stateError"));
+    } finally {
+      pending.delete(message.mark_key);
+      if (button) button.removeAttribute("aria-disabled");
+      if (state.user === user && state.detail?.message.mark_key === message.mark_key) renderDetailMarks();
+    }
+  }
+
+  async function clearReadHistory(event) {
+    if (!window.confirm(translate("messages.confirmClearHistory"))) return;
+    const user = state.user;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await request("/api/messages/read-history", { method: "DELETE" });
+      if (state.user !== user) return;
+      state.page = 1;
+      loadMessages();
+      showBanner("#app-notice", translate("messages.historyCleared"));
+    } catch (error) {
+      if (state.user !== user) return;
+      if (error.sessionExpired) handleError(error);
+      else showBanner("#app-error", translate("messages.historyError"));
+    } finally {
+      button.disabled = false;
+    }
   }
 
   function createMessageActionButton(action, message) {
@@ -484,6 +592,7 @@
       if (requestToken !== messageLoadToken) return;
       renderMessageDetail(data.message, data.body, data.body_available);
       setView("message-detail", { historyMode, messageNumber: number });
+      if (data.body_available && !data.message.read) changeMessageMarks(data.message, { read: true });
     } catch (error) {
       if (requestToken !== messageLoadToken) return;
       handleError(error);
@@ -503,7 +612,8 @@
   }
 
   function renderMessageDetail(message, body, bodyAvailable) {
-    state.detail = { message, body: body || { body: "" } };
+    state.detail = { message, body: body || { body: "" }, bodyAvailable };
+    renderDetailMarks();
     $("#detail-title").textContent = `#${message.number} · ${message.title || "(sin asunto)"}`;
     const meta = $("#detail-meta");
     meta.replaceChildren();
@@ -536,6 +646,19 @@
       ? translate("messages.bodyUnavailable")
       : (body && body.body ? body.body : (body && body.attachments && body.attachments.length ? "" : translate("messages.emptyBody")));
     bodyElement.classList.toggle("is-unavailable", bodyAvailable === false);
+  }
+
+  function renderDetailMarks() {
+    const { message, bodyAvailable } = state.detail;
+    const star = $("#detail-star");
+    const read = $("#detail-read");
+    const pending = state.pendingMarks.has(message.mark_key);
+    star.hidden = !message.mark_key;
+    read.hidden = !message.mark_key || (!message.read && !bodyAvailable);
+    star.setAttribute("aria-disabled", pending);
+    read.setAttribute("aria-disabled", pending);
+    renderStar(star, message);
+    read.textContent = translate(message.read ? "messages.markUnread" : "messages.markRead");
   }
 
   function renderAttachments(attachments) {
@@ -1028,7 +1151,7 @@
     $("#logout-button").addEventListener("click", logout);
     $("#login-language").addEventListener("change", (event) => setLanguage(event.target.value));
     $("#app-language").addEventListener("change", (event) => setLanguage(event.target.value));
-    document.querySelectorAll(".tab").forEach((button) => button.addEventListener("click", () => {
+    document.querySelectorAll(".tab[data-view]").forEach((button) => button.addEventListener("click", () => {
       if (button.dataset.view === "compose-view") clearComposeContext();
       setView(button.dataset.view);
     }));
@@ -1038,12 +1161,30 @@
       state.page = 1;
       loadMessages();
     });
+    document.querySelectorAll("#message-categories button").forEach((button) => button.addEventListener("click", () => {
+      setMessageCategory(button.dataset.category);
+      state.page = 1;
+      loadMessages();
+    }));
+    $("#message-unread").addEventListener("change", () => {
+      state.page = 1;
+      loadMessages();
+    });
+    $("#clear-read-history").addEventListener("click", clearReadHistory);
     $("#refresh-messages").addEventListener("click", loadMessages);
     $("#previous-page").addEventListener("click", () => { if (state.page > 1) { state.page--; loadMessages(); } });
     $("#next-page").addEventListener("click", () => { if (state.page < state.totalPages) { state.page++; loadMessages(); } });
     $("#close-detail").addEventListener("click", () => setView("messages-view"));
     $("#detail-reply").addEventListener("click", () => openDetailMessageCompose("reply"));
     $("#detail-copy").addEventListener("click", () => openDetailMessageCompose("copy"));
+    $("#detail-star").addEventListener("click", () => {
+      const { message } = state.detail;
+      changeMessageMarks(message, { starred: !message.starred });
+    });
+    $("#detail-read").addEventListener("click", () => {
+      const { message } = state.detail;
+      changeMessageMarks(message, { read: !message.read });
+    });
     $("#compose-form").addEventListener("submit", submitCompose);
     $("#compose-form").addEventListener("reset", () => {
       clearComposeContext();
