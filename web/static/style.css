@@ -198,10 +198,11 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .section-heading .link-button { margin-bottom: 12px; }
 
 .files-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 14px; margin-bottom: 18px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
-.files-search { min-width: 0; }
+.files-search { display: grid; min-width: 0; gap: 6px; }
+.files-search-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
 .files-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
-.files-controls > label:not(.files-auxiliary-toggle) { min-width: 170px; }
-.files-auxiliary-toggle { display: flex; align-items: center; align-self: center; gap: 8px; cursor: pointer; }
+.files-controls > label { min-width: 170px; }
+.files-auxiliary-toggle { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; color: var(--muted); font-size: .8rem; cursor: pointer; }
 .files-auxiliary-toggle input { width: 1rem; height: 1rem; flex: 0 0 auto; margin: 0; accent-color: var(--primary); }
 .view-toggle { display: flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--card-strong); }
 .view-toggle button { border: 0; border-radius: 6px; padding: 8px 11px; background: transparent; color: var(--muted); font-size: .84rem; }
@@ -372,7 +373,7 @@ tbody tr:hover { background: var(--primary-soft); }
   .filter-submit { width: 100%; }
   .files-toolbar { grid-template-columns: 1fr; }
   .files-controls { justify-content: space-between; }
-  .files-controls > label:not(.files-auxiliary-toggle) { flex: 1; }
+  .files-controls > label { flex: 1; }
   .form-grid { grid-template-columns: 1fr; }
   .form-grid .wide { grid-column: auto; }
   .section-heading { align-items: stretch; flex-direction: column; gap: 12px; }
@@ -399,8 +400,7 @@ tbody tr:hover { background: var(--primary-soft); }
   .topbar-actions { align-items: flex-start; flex-direction: column; }
   .language-picker.compact { align-self: flex-end; }
   .files-controls { align-items: stretch; flex-direction: column; }
-  .files-controls > label:not(.files-auxiliary-toggle) { min-width: 0; }
-  .files-auxiliary-toggle { align-self: flex-start; }
+  .files-controls > label { min-width: 0; }
   .view-toggle { justify-content: stretch; }
   .view-toggle button { flex: 1; }
   .form-actions { flex-direction: column; }

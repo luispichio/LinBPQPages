@@ -792,7 +792,7 @@
     const grid = $("#files-grid");
     const query = state.files.query.trim().toLowerCase();
     const visibleGroups = state.files.showAuxiliary ? state.files.groups : state.files.groups.map((group) => {
-      const visible = (file) => file && !/\.(err|7ix)$/i.test(file.name || "");
+      const visible = (file) => file && !/\.(err|7ix|7mf)$/i.test(file.name || "");
       return Object.assign({}, group, {
         primary: visible(group.primary) ? group.primary : null,
         auxiliary: (group.auxiliary || []).filter(visible)

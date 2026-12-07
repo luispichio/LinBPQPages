@@ -184,15 +184,18 @@
           <button id="refresh-files" class="secondary" type="button" data-i18n="common.refresh">Actualizar</button>
         </div>
         <div class="files-toolbar">
-          <label class="files-search">
-            <span data-i18n="files.search">Buscar archivos</span>
+          <div class="files-search">
+            <div class="files-search-heading">
+              <label for="files-search" data-i18n="files.search">Buscar</label>
+              <label class="files-auxiliary-toggle">
+                <input id="files-show-auxiliary" type="checkbox" aria-describedby="files-auxiliary-extensions">
+                <span data-i18n="files.showAuxiliary">Mostrar auxiliares</span>
+              </label>
+              <span id="files-auxiliary-extensions" hidden>.err, .7ix, .7mf</span>
+            </div>
             <input id="files-search" type="search" data-i18n-placeholder="files.searchPlaceholder" placeholder="Nombre, MIME o extensión">
-          </label>
+          </div>
           <div class="files-controls">
-            <label class="files-auxiliary-toggle">
-              <input id="files-show-auxiliary" type="checkbox">
-              <span data-i18n="files.showAuxiliary">Mostrar auxiliares (.err, .7ix)</span>
-            </label>
             <label>
               <span data-i18n="files.sort">Ordenar</span>
               <select id="files-sort">
