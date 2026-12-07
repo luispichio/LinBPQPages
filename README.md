@@ -105,9 +105,11 @@ design/fixtures/        # synthetic/sanitized examples for tests and development
 - Message list
   - Sort by columns
   - Infinite scrolling
+  - Favorite / starred
+  - Read-message history and filtering by "unread"
 - Messaging
   - File sending (7+ conversion)
-- Read-message history and filtering by "unread"
+  - Markdown support
 - Login without password (read-only)
   - User request form
 - Terminal
