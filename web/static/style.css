@@ -71,8 +71,27 @@ a { color: var(--primary); }
   border: 0;
 }
 
-.shell { width: min(1260px, calc(100% - 40px)); margin: 0 auto; padding: 36px 0 72px; }
+.shell { width: min(1260px, calc(100% - 40px)); margin: 0 auto; padding: 36px 0 0; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+
+footer.project-footer {
+  margin-top: 18px;
+  padding: 0 0 36px;
+  color: var(--muted);
+  font-size: .875rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+main:has(> #app-view:not([hidden])) + .project-footer {
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.project-footer p { margin: 0; }
+.project-footer p + p { margin-top: 4px; }
+.project-footer-author { white-space: nowrap; }
 
 .login-card {
   position: relative;

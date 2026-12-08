@@ -18,17 +18,20 @@ cmd/linbpqpages/       # entry point
 internal/bpq/          # LinBPQ layout, parsers, and Store
 internal/api/          # handlers, sessions, and visibility rules
 internal/config/       # flags + environment variables
-web/static/            # embedded HTML/CSS/JS and i18n
+web/                   # embedded HTML/CSS/JS and i18n
 design/fixtures/       # sanitized/synthetic examples, read-only for tests
 ```
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o linbpqpages ./cmd/linbpqpages
+make build
+./linbpqpages --version
 go test ./...
 go vet ./...
 ```
 
 For a manual run, use a LinBPQ instance or a disposable copy; do not point the outbound message queue at `design/fixtures`.
+
+`make build` embeds the Git-derived version; a direct `go build` remains supported. Keep `--version` independent of BBS configuration and use the same version in the web footer.
 
 ## Implementation constraints
 

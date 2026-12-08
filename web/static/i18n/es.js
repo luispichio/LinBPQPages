@@ -6,6 +6,8 @@ window.LIN_BPQ_I18N.es = {
   "login.password": "Contraseña",
   "login.submit": "Ingresar",
   "app.title": "Panel de LinBPQ",
+  "footer.repository": "LinBPQPages en GitHub",
+  "footer.license": "Licencia MIT",
   "nav.label": "Navegación",
   "nav.messages": "Mensajes",
   "nav.compose": "Redactar",
