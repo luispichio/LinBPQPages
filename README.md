@@ -12,6 +12,7 @@ A web application for reading and composing messages on a [LinBPQ](https://www.c
 - Compose private messages (`SP`) or bulletins (`SB`) through `Mail/Import/mail.in`, with an indication of the configured import interval.
 - Browse decoded 7+ files from `HTML/7plus/`.
 - Responsive interface with English and Spanish translations.
+- Installable web app on supported browsers over HTTPS.
 
 ## Architecture and data access
 
@@ -59,6 +60,16 @@ go vet ./...
 ```
 
 Fixtures are for tests and are read-only. To run the application, point `--bpq-dir` at a LinBPQ instance or a disposable working copy; do not use `design/fixtures` as the outbound message queue.
+
+## Install as a web app
+
+Open the instance at its HTTPS URL. An existing reverse proxy can terminate TLS and serve the app at the root of the domain; it must forward `/manifest.webmanifest` and `/icons/` along with the other app routes. The certificate must be trusted by the device.
+
+- **Android (Chrome):** Open the browser menu and choose **Install app** or **Add to Home screen**, depending on the browser version.
+- **iPhone/iPad (Safari):** Use **Share → Add to Home Screen**. If offered, leave **Open as Web App** enabled.
+- **Desktop:** Use the install option in Chrome or Edge, or **File → Add to Dock** in Safari on supported macOS versions.
+
+The installed app opens in its own window and needs a connection to the BBS instance. It has no offline mode. Plain HTTP instances still work as websites; browsers may offer a shortcut rather than app installation. `http://localhost` is suitable for local testing on the same device, but a LAN address over plain HTTP is not equivalent.
 
 ## HTTP API
 
