@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -14,6 +15,12 @@ import (
 )
 
 func main() {
+	currentVersion := buildVersion()
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Printf("linbpqpages %s\n", currentVersion)
+		return
+	}
+
 	cfg, err := config.Parse(os.Args[1:], os.Getenv)
 	if err != nil {
 		log.Fatalf("configuración: %v", err)
@@ -43,7 +50,7 @@ func main() {
 		logger.Printf("índice LinBPQ listo: %d mensajes", len(messages))
 	}
 
-	handler := api.NewServer(store, cfg.SessionTTL, web.Handler(), logger)
+	handler := api.NewServer(store, cfg.SessionTTL, web.Handler(currentVersion), logger)
 	stateLock, err := handler.EnableMessageState(cfg.StateDir)
 	if err != nil {
 		logger.Fatalf("estado de mensajes: %v", err)

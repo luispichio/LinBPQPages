@@ -13,6 +13,7 @@ A web application for reading and composing messages on a [LinBPQ](https://www.c
 - Browse decoded 7+ files from `HTML/7plus/`.
 - Responsive interface with English and Spanish translations.
 - Installable web app on supported browsers over HTTPS.
+- Application version and project links in the footer.
 
 ## Architecture and data access
 
@@ -33,9 +34,20 @@ A web application for reading and composing messages on a [LinBPQ](https://www.c
 ## Build and run
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o linbpqpages ./cmd/linbpqpages
+make build
+./linbpqpages --version
 ./linbpqpages --bpq-dir /home/luis/linbpq --listen :8081
 ```
+
+`make build` uses Git history and tags to embed the version. Build from a full clone with tags for the correct commit count. A clean build at a stable tag such as `v0.1.0` reports that tag. Later builds report the next patch with a first-parent commit count and revision, for example `v0.1.1-dev.3+gabc123456789`. Before the first stable tag, builds use `v0.1.0-dev.N`; local changes append `.dirty` to the build metadata. Publish a new patch or minor by tagging a stable release explicitly.
+
+Without Make or Git, you can still build directly:
+
+```sh
+CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o linbpqpages ./cmd/linbpqpages
+```
+
+A direct build reports `devel`, with the revision when Go has recorded it. `--version` does not require a configured BBS. The web footer displays the same version on the sign-in screen and dashboard, along with the copyright year and links to the author, repository, and license.
 
 Configure it with `--help` or environment variables:
 
@@ -109,7 +121,7 @@ cmd/linbpqpages/        # binary and HTTP server
 internal/bpq/           # libconfig, DIRMES, MIME, queue, and 7+ files
 internal/api/           # HTTP API, privacy, and sessions
 internal/config/        # flags and environment variables
-web/static/             # embedded English/Spanish interface
+web/                    # embedded English/Spanish interface
 design/fixtures/        # synthetic/sanitized examples for tests and development
 ```
 
@@ -117,11 +129,6 @@ design/fixtures/        # synthetic/sanitized examples for tests and development
 
 ### Roadmap (current)
 
-- Application information
-  - References to the BPQ project
-  - Version
-  - License
-  - Application repository
 - BBS information
 - Message list
   - Sort by columns

@@ -2,6 +2,12 @@
 
 This document describes LinBPQPages' on-disk data formats and outbound message queue. Implementation requirements and security rules are in [`AGENTS.md`](AGENTS.md).
 
+## Build version and project information
+
+`make build` runs `scripts/version.sh` and injects the result into the Go binary with `-ldflags -X`. It uses the nearest stable `vMAJOR.MINOR.PATCH` tag on the first-parent history. A clean build at that tag reports the tag itself; other builds report the next patch as a development version with the first-parent commit count, abbreviated Git revision, and a `dirty` marker when applicable. With Git history but no stable tag, the base development version is `v0.1.0`. A direct `go build` falls back to `devel` and uses Go's VCS metadata when available.
+
+`linbpqpages --version` prints the resolved version before reading configuration. The web handler renders the same version into the embedded HTML once at startup, so the sign-in page and dashboard can share a footer without a separate API request. The footer contains only public project information.
+
 ## `DIRMES.SYS` binary format
 
 The source of truth is `struct MsgInfo` in `linbpq.source/bpqmail.h` (currently around lines 615–658). The type is declared under `#pragma pack(1)`, inherited from `OldMsgInfo`, so there is **no padding**. The record size verified on the installation is **308 bytes**, in little-endian byte order.

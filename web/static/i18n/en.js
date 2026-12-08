@@ -6,6 +6,8 @@ window.LIN_BPQ_I18N.en = {
   "login.password": "Password",
   "login.submit": "Sign in",
   "app.title": "LinBPQ dashboard",
+  "footer.repository": "LinBPQPages on GitHub",
+  "footer.license": "MIT License",
   "nav.label": "Navigation",
   "nav.messages": "Messages",
   "nav.compose": "Compose",
