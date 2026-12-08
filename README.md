@@ -27,6 +27,7 @@ A web application for reading and composing messages on a [LinBPQ](https://www.c
 ## Requirements
 
 - Go 1.22+ to build.
+- Make for the versioned build targets.
 - Read access to `DIRMES.SYS`, `Mail/`, `linmail.cfg`, and `HTML/7plus/`.
 - Write access to `Mail/Import/` to create or append to `mail.in`.
 - The LinBPQ HTTP service in this environment uses port `8080`; LinBPQPages defaults to `8081`.
@@ -39,15 +40,24 @@ make build
 ./linbpqpages --bpq-dir /home/luis/linbpq --listen :8081
 ```
 
-`make build` uses Git history and tags to embed the version. Build from a full clone with tags for the correct commit count. A clean build at a stable tag such as `v0.1.0` reports that tag. Later builds report the next patch with a first-parent commit count and revision, for example `v0.1.1-dev.3+gabc123456789`. Before the first stable tag, builds use `v0.1.0-dev.N`; local changes append `.dirty` to the build metadata. Publish a new patch or minor by tagging a stable release explicitly.
+[`VERSION`](VERSION) holds the application version. `make build` embeds that number without changing the file. Run a different target when you want to bump the version:
 
-Without Make or Git, you can still build directly:
+| Command | Result starting from `0.1.0` |
+|---|---|
+| `make build` | Builds `0.1.0` without changing `VERSION`. |
+| `make build-patch` | Builds `0.1.1`. |
+| `make build-minor` | Builds `0.2.0` and resets the patch number to zero. |
+| `make build-major` | Builds `1.0.0` and resets the minor and patch numbers to zero. |
+
+Version bumps update `VERSION` only after a successful build. Commit that file to share the new version. Building works from a source archive as well as a Git checkout.
+
+Without Make, you can still build directly:
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o linbpqpages ./cmd/linbpqpages
 ```
 
-A direct build reports `devel`, with the revision when Go has recorded it. `--version` does not require a configured BBS. The web footer displays the same version on the sign-in screen and dashboard, along with the copyright year and links to the author, repository, and license.
+A direct build reports `devel`. `--version` does not require a configured BBS. The web footer displays the same version on the sign-in screen and dashboard, along with the copyright year and links to the author, repository, and license.
 
 Configure it with `--help` or environment variables:
 

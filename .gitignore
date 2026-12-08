@@ -1,4 +1,5 @@
 /linbpqpages
+/.linbpqpages-build/
 *.test
 coverage.out
 .DS_Store

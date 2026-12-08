@@ -31,7 +31,7 @@ go vet ./...
 
 For a manual run, use a LinBPQ instance or a disposable copy; do not point the outbound message queue at `design/fixtures`.
 
-`make build` embeds the Git-derived version; a direct `go build` remains supported. Keep `--version` independent of BBS configuration and use the same version in the web footer.
+`make build` embeds the checked-in `VERSION` without changing it. `make build-patch`, `make build-minor`, and `make build-major` bump the selected component after a successful build. A direct `go build` remains supported. Keep `--version` independent of BBS configuration and use the same version in the web footer.
 
 ## Implementation constraints
 

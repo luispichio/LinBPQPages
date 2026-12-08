@@ -27,7 +27,7 @@ func TestEmbeddedIndexAndTranslationsAreServed(t *testing.T) {
 }
 
 func TestEmbeddedIndexShowsBuildVersionAndProjectLinks(t *testing.T) {
-	version := "v0.1.1-dev.3+gabc123456789"
+	version := "0.2.0"
 	response := httptest.NewRecorder()
 	Handler(version).ServeHTTP(response, httptest.NewRequest("GET", "/", nil))
 	body := html.UnescapeString(response.Body.String())

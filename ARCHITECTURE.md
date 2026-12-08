@@ -4,7 +4,7 @@ This document describes LinBPQPages' on-disk data formats and outbound message q
 
 ## Build version and project information
 
-`make build` runs `scripts/version.sh` and injects the result into the Go binary with `-ldflags -X`. It uses the nearest stable `vMAJOR.MINOR.PATCH` tag on the first-parent history. A clean build at that tag reports the tag itself; other builds report the next patch as a development version with the first-parent commit count, abbreviated Git revision, and a `dirty` marker when applicable. With Git history but no stable tag, the base development version is `v0.1.0`. A direct `go build` falls back to `devel` and uses Go's VCS metadata when available.
+`make build` runs `scripts/build.sh`, reads `MAJOR.MINOR.PATCH` from `VERSION`, and embeds it with `-ldflags -X`. The `build-patch`, `build-minor`, and `build-major` targets increment one component, reset lower components to zero, and save the new version after the build succeeds. The script reserves a temporary build directory so concurrent invocations cannot update the same version or binary. Make builds do not use Git metadata. A direct `go build` reports `devel`.
 
 `linbpqpages --version` prints the resolved version before reading configuration. The web handler renders the same version into the embedded HTML once at startup, so the sign-in page and dashboard can share a footer without a separate API request. The footer contains only public project information.
 

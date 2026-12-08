@@ -14,10 +14,12 @@ import (
 	"linbpqpages/web"
 )
 
+// El Makefile fija este valor al enlazar el binario.
+var version = "devel"
+
 func main() {
-	currentVersion := buildVersion()
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
-		fmt.Printf("linbpqpages %s\n", currentVersion)
+		fmt.Printf("linbpqpages %s\n", version)
 		return
 	}
 
@@ -50,7 +52,7 @@ func main() {
 		logger.Printf("índice LinBPQ listo: %d mensajes", len(messages))
 	}
 
-	handler := api.NewServer(store, cfg.SessionTTL, web.Handler(currentVersion), logger)
+	handler := api.NewServer(store, cfg.SessionTTL, web.Handler(version), logger)
 	stateLock, err := handler.EnableMessageState(cfg.StateDir)
 	if err != nil {
 		logger.Fatalf("estado de mensajes: %v", err)
