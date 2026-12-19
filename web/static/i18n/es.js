@@ -71,6 +71,9 @@ window.LIN_BPQ_I18N.es = {
   "messages.detailStatus": "Estado",
   "messages.detailDate": "Fecha",
   "messages.routing": "Rutas",
+  "messages.bodyLabel": "Cuerpo del mensaje",
+  "messages.fitColumns": "Ajustar a 80 columnas",
+  "messages.columns": "80 col",
   "messages.attachments": "Adjuntos",
   "messages.downloadAttachment": "Descargar",
   "messages.bodyUnavailable": "El cuerpo de este mensaje ya no está disponible en el disco.",
@@ -129,6 +132,5 @@ window.LIN_BPQ_I18N.es = {
   "notices.sentDelay": "Mensaje encolado. LinBPQ debería importarlo en un máximo aproximado de {delay}.",
   "notices.sentUnconfigured": "Mensaje encolado, pero no se detectó el ConnectScript IMPORT; puede quedar pendiente.",
   "notices.welcome": "Sesión iniciada.",
-  "notices.loggedOut": "Sesión cerrada.",
-  "notices.noRouting": "Sin rutas registradas."
+  "notices.loggedOut": "Sesión cerrada."
 };

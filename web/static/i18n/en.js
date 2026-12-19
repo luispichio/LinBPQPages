@@ -71,6 +71,9 @@ window.LIN_BPQ_I18N.en = {
   "messages.detailStatus": "Status",
   "messages.detailDate": "Date",
   "messages.routing": "Routing",
+  "messages.bodyLabel": "Message body",
+  "messages.fitColumns": "Fit 80 columns",
+  "messages.columns": "80 col",
   "messages.attachments": "Attachments",
   "messages.downloadAttachment": "Download",
   "messages.bodyUnavailable": "This message body is no longer available on disk.",
@@ -129,6 +132,5 @@ window.LIN_BPQ_I18N.en = {
   "notices.sentDelay": "Message queued. LinBPQ should import it within approximately {delay}.",
   "notices.sentUnconfigured": "Message queued, but no IMPORT ConnectScript was detected; it may remain pending.",
   "notices.welcome": "Signed in.",
-  "notices.loggedOut": "Signed out.",
-  "notices.noRouting": "No routing records."
+  "notices.loggedOut": "Signed out."
 };

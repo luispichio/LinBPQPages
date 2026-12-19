@@ -13,6 +13,7 @@
     pendingMarks: new Set(),
     view: "messages-view",
     detail: null,
+    fitDetailColumns: null,
     composeContext: null,
     files: {
       groups: [],
@@ -30,6 +31,7 @@
   let imageDrag = null;
 
   const $ = (selector) => document.querySelector(selector);
+  const mobileLayout = matchMedia("(max-width: 720px)");
 
   function detectLanguage() {
     return navigator.language && navigator.language.toLowerCase().startsWith("en") ? "en" : "es";
@@ -119,6 +121,7 @@
     } else if (!$("#app-view").hidden && state.view === "files-view") {
       renderFiles();
     } else if (!$("#app-view").hidden && state.view === "message-detail" && state.detail) {
+      renderDetailMetadata(state.detail.message);
       renderDetailMarks();
     }
   }
@@ -565,7 +568,7 @@
   }
 
   function renderStar(button, message) {
-    button.textContent = message.starred ? "★" : "☆";
+    if (!button.querySelector("svg")) button.textContent = message.starred ? "★" : "☆";
     button.title = translate(message.starred ? "messages.removeFavorite" : "messages.addFavorite");
     button.setAttribute("aria-label", translate("messages.favorite"));
     button.setAttribute("aria-pressed", Boolean(message.starred));
@@ -679,37 +682,78 @@
     state.detail = { message, body: body || { body: "" }, bodyAvailable };
     renderDetailMarks();
     $("#detail-title").textContent = `#${message.number} · ${message.title || "(sin asunto)"}`;
-    const meta = $("#detail-meta");
-    meta.replaceChildren();
-    const route = formatMessageRoute(message.route);
-    [["messages.detailFrom", message.from || "—"], ["messages.detailTo", message.to || "—"], ["messages.route", route.full || "—"], ["messages.detailType", message.type], ["messages.detailStatus", message.status], ["messages.detailDate", formatDate(message.date)]].forEach(([key, value]) => {
-      const term = document.createElement("dt");
-      term.textContent = translate(key);
-      const description = document.createElement("dd");
-      description.textContent = value;
-      meta.append(term, description);
-    });
+    renderDetailMetadata(message);
     const routing = $("#detail-routing");
-    routing.replaceChildren();
-    const routes = body && body.routing ? body.routing : [];
-    if (routes.length) {
-      const title = document.createElement("strong");
-      title.textContent = `${translate("messages.routing")}:`;
-      routing.appendChild(title);
-      routes.forEach((route) => {
-        const line = document.createElement("div");
-        line.textContent = route;
-        routing.appendChild(line);
-      });
-    } else {
-      routing.textContent = translate("notices.noRouting");
+    const routingLines = $("#detail-routing-lines");
+    const routes = body?.routing || [];
+    routingLines.replaceChildren();
+    routing.open = false;
+    routing.hidden = routes.length === 0;
+    $("#detail-routing-count").textContent = `(${routes.length})`;
+    for (const route of routes) {
+      const line = document.createElement("div");
+      line.textContent = route;
+      routingLines.appendChild(line);
     }
     renderAttachments(body && Array.isArray(body.attachments) ? body.attachments : []);
     const bodyElement = $("#detail-body");
     bodyElement.textContent = bodyAvailable === false
       ? translate("messages.bodyUnavailable")
-      : (body && body.body ? body.body : (body && body.attachments && body.attachments.length ? "" : translate("messages.emptyBody")));
+      : (body?.body || (body?.attachments?.length ? "" : translate("messages.emptyBody")));
     bodyElement.classList.toggle("is-unavailable", bodyAvailable === false);
+    renderDetailReadingMode();
+  }
+
+  function renderDetailMetadata(message) {
+    const meta = $("#detail-meta");
+    meta.replaceChildren();
+    const route = formatMessageRoute(message.route);
+    const fields = [
+      ["messages.detailFrom", message.from],
+      ["messages.detailTo", message.to],
+      ["messages.route", route.full, "meta-route"],
+      ["messages.detailType", message.type],
+      ["messages.detailStatus", message.status],
+      ["messages.detailDate", formatDate(message.date), "meta-date"]
+    ];
+    for (const [key, value, className] of fields) {
+      const field = document.createElement("div");
+      if (className) field.className = className;
+      const term = document.createElement("dt");
+      term.textContent = translate(key);
+      const description = document.createElement("dd");
+      description.textContent = value || "—";
+      field.append(term, description);
+      meta.appendChild(field);
+    }
+  }
+
+  function renderDetailReadingMode() {
+    const body = $("#detail-body");
+    const button = $("#detail-fit");
+    const hasText = state.detail?.bodyAvailable !== false && Boolean(state.detail?.body.body);
+    const fit = hasText && (state.fitDetailColumns ?? mobileLayout.matches);
+    button.hidden = !hasText;
+    button.setAttribute("aria-pressed", fit);
+    body.classList.toggle("fit-columns", fit);
+    if (fit) body.tabIndex = 0;
+    else body.removeAttribute("tabindex");
+  }
+
+  function observeDetailWidth() {
+    const body = $("#detail-body");
+    const metrics = document.createElement("canvas").getContext("2d");
+    if (!metrics) return;
+    metrics.font = `100px ${getComputedStyle(body).fontFamily}`;
+    const columnWidth = metrics.measureText("0".repeat(80)).width / 100;
+    let previousWidth = 0;
+    new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width <= 1 || width === previousWidth) return;
+      previousWidth = width;
+      const fontSize = Math.floor((width - 1) / columnWidth * 10) / 10;
+      body.style.setProperty("--detail-fit-size", `${fontSize}px`);
+    }).observe(body);
   }
 
   function renderDetailMarks() {
@@ -722,7 +766,11 @@
     star.setAttribute("aria-disabled", pending);
     read.setAttribute("aria-disabled", pending);
     renderStar(star, message);
-    read.textContent = translate(message.read ? "messages.markUnread" : "messages.markRead");
+    const readLabel = translate(message.read ? "messages.markUnread" : "messages.markRead");
+    read.querySelector("span").textContent = readLabel;
+    read.querySelector("use").setAttribute("href", message.read ? "#icon-envelope-open" : "#icon-envelope");
+    read.setAttribute("aria-label", readLabel);
+    read.title = readLabel;
   }
 
   function renderAttachments(attachments) {
@@ -1233,9 +1281,12 @@
 
   function init() {
     applyTranslations();
-    const mobileLayout = matchMedia("(max-width: 720px)");
     syncResponsiveOrder(mobileLayout.matches);
-    mobileLayout.addEventListener("change", (event) => syncResponsiveOrder(event.matches));
+    mobileLayout.addEventListener("change", (event) => {
+      syncResponsiveOrder(event.matches);
+      renderDetailReadingMode();
+    });
+    observeDetailWidth();
     const accountToggle = $("#account-toggle");
     const filesOptions = $("#files-options");
     const searchToggle = $("#message-search-toggle");
@@ -1304,6 +1355,10 @@
     $("#close-detail").addEventListener("click", () => setView("messages-view"));
     $("#detail-reply").addEventListener("click", () => openDetailMessageCompose("reply"));
     $("#detail-copy").addEventListener("click", () => openDetailMessageCompose("copy"));
+    $("#detail-fit").addEventListener("click", (event) => {
+      state.fitDetailColumns = event.currentTarget.getAttribute("aria-pressed") !== "true";
+      renderDetailReadingMode();
+    });
     $("#detail-star").addEventListener("click", () => {
       const { message } = state.detail;
       changeMessageMarks(message, { starred: !message.starred });
