@@ -27,11 +27,19 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     const pickers = document.querySelectorAll("[data-theme-picker]");
+    function syncPickers() {
+      const selected = root.dataset.theme || "auto";
+      pickers.forEach((picker) => {
+        if (picker.type === "radio") picker.checked = picker.value === selected;
+        else picker.value = selected;
+      });
+    }
+
+    syncPickers();
     pickers.forEach((picker) => {
-      picker.value = root.dataset.theme || "auto";
       picker.addEventListener("change", () => {
         applyTheme(picker.value);
-        pickers.forEach((control) => { control.value = picker.value; });
+        syncPickers();
         try {
           localStorage.setItem(key, picker.value);
         } catch (_) {

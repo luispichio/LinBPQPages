@@ -80,13 +80,30 @@
                 <svg class="theme-auto" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-theme-auto"/></svg>
                 <svg class="theme-light" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-theme-light"/></svg>
                 <svg class="theme-dark" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-theme-dark"/></svg>
-                <span data-i18n="theme.label">Tema</span>
                 <select data-theme-picker data-i18n-aria-label="theme.label" aria-label="Tema">
                   <option value="auto" data-i18n="theme.auto">Automático</option>
                   <option value="light" data-i18n="theme.light">Claro</option>
                   <option value="dark" data-i18n="theme.dark">Oscuro</option>
                 </select>
               </label>
+              <fieldset class="theme-options">
+                <legend data-i18n="theme.label">Tema</legend>
+                <label class="theme-option icon-button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-theme-auto"/></svg>
+                  <span data-i18n="theme.auto">Automático</span>
+                  <input type="radio" name="account-theme" value="auto" data-theme-picker checked>
+                </label>
+                <label class="theme-option icon-button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-theme-light"/></svg>
+                  <span data-i18n="theme.light">Claro</span>
+                  <input type="radio" name="account-theme" value="light" data-theme-picker>
+                </label>
+                <label class="theme-option icon-button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-theme-dark"/></svg>
+                  <span data-i18n="theme.dark">Oscuro</span>
+                  <input type="radio" name="account-theme" value="dark" data-theme-picker>
+                </label>
+              </fieldset>
               <button id="logout-button" class="secondary" type="button" data-i18n="nav.logout">Salir</button>
             </div>
           </div>

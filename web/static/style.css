@@ -237,7 +237,7 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .theme-picker { position: relative; border: 1px solid var(--line); border-radius: 7px; }
 .theme-picker:focus-within { outline: 3px solid var(--accent); outline-offset: 3px; }
 .theme-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.theme-picker :is(span, svg) { display: none; }
+.theme-picker svg, .theme-options { display: none; }
 :where(:root:not([data-theme])) .theme-picker .theme-auto,
 :where(:root[data-theme="light"]) .theme-picker .theme-light,
 :where(:root[data-theme="dark"]) .theme-picker .theme-dark { display: block; }
@@ -484,13 +484,15 @@ tbody tr:hover { background: var(--primary-soft); }
   .language-picker.compact select { min-height: 44px; padding-inline: 5px; }
   .account { position: relative; }
   #account-toggle { display: inline-flex; }
-  .account-actions { display: none; position: absolute; top: calc(100% + 4px); right: 0; z-index: 2; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); box-shadow: var(--shadow); white-space: nowrap; }
+  .account-actions { display: none; position: absolute; top: calc(100% + 4px); inset-inline-end: 0; z-index: 2; width: min(12rem, calc(100vw - 20px)); max-height: calc(100dvh - 60px); overflow-y: auto; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); box-shadow: var(--shadow); }
   #account-toggle[aria-expanded="true"] + .account-actions { display: grid; gap: 6px; }
-  .account .theme-picker { justify-content: space-between; padding: 0 8px; }
-  .account .theme-picker span { display: inline; }
-  .account .theme-picker svg { display: none; }
-  .account .theme-picker select { position: static; opacity: 1; width: auto; height: auto; padding: 5px; }
-  .account .theme-picker:focus-within { outline: none; }
+  .account .theme-picker { display: none; }
+  .theme-options { display: grid; gap: 3px; min-inline-size: 0; margin: 0; padding: 0 0 5px; border: 0; border-bottom: 1px solid var(--line); }
+  .theme-options legend { padding: 2px 8px 4px; color: var(--muted); font-size: .8rem; font-weight: 750; }
+  .theme-option { justify-content: flex-start; padding: 0 8px; border-radius: 6px; cursor: pointer; }
+  .theme-option svg { flex: 0 0 auto; }
+  .theme-option input { flex: 0 0 auto; width: 1rem; height: 1rem; margin: 0; margin-inline-start: auto; padding: 0; accent-color: var(--primary); cursor: pointer; }
+  .theme-option:has(input:checked) { background: var(--primary-soft); color: var(--primary); }
   #logout-button { min-height: 44px; }
   .tabs { overflow-x: auto; }
   .tab { flex: 1; min-width: max-content; min-height: 44px; padding-inline: 8px; white-space: nowrap; font-size: .88rem; }
