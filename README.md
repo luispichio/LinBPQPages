@@ -145,7 +145,10 @@ design/fixtures/        # synthetic/sanitized examples for tests and development
   - Infinite scrolling
 - Messaging
   - File sending (7+ conversion)
+  - 7+ messages preview (on the fly / filesystem)  
   - Markdown support
+  - Hyperlink auto-detection
+  - Recipient & Route auto-completion (based on WP)
 - Login without password (read-only)
   - User request form
 - Terminal
