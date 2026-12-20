@@ -8,9 +8,12 @@
     page: 1,
     totalPages: 1,
     messageCategory: "",
+    messageQuery: "",
+    unreadOnly: false,
     pendingMarks: new Set(),
     view: "messages-view",
     detail: null,
+    fitDetailColumns: null,
     composeContext: null,
     files: {
       groups: [],
@@ -28,6 +31,7 @@
   let imageDrag = null;
 
   const $ = (selector) => document.querySelector(selector);
+  const mobileLayout = matchMedia("(max-width: 720px)");
 
   function detectLanguage() {
     return navigator.language && navigator.language.toLowerCase().startsWith("en") ? "en" : "es";
@@ -36,6 +40,12 @@
   function translate(key) {
     const dictionary = window.LIN_BPQ_I18N[state.language] || window.LIN_BPQ_I18N.es;
     return dictionary[key] || key;
+  }
+
+  function translateLabel(element) {
+    const label = translate(element.dataset.i18nAriaLabel);
+    element.setAttribute("aria-label", label);
+    if (element.classList.contains("icon-button") || element.hasAttribute("data-theme-picker")) element.title = label;
   }
 
   function format(key, values) {
@@ -92,9 +102,7 @@
     document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => {
       element.placeholder = translate(element.dataset.i18nPlaceholder);
     });
-    document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
-      element.setAttribute("aria-label", translate(element.dataset.i18nAriaLabel));
-    });
+    document.querySelectorAll("[data-i18n-aria-label]").forEach(translateLabel);
     $("#login-language").value = state.language;
     $("#app-language").value = state.language;
     if (state.user) {
@@ -113,6 +121,7 @@
     } else if (!$("#app-view").hidden && state.view === "files-view") {
       renderFiles();
     } else if (!$("#app-view").hidden && state.view === "message-detail" && state.detail) {
+      renderDetailMetadata(state.detail.message);
       renderDetailMarks();
     }
   }
@@ -149,7 +158,13 @@
     state.pendingMarks = new Set();
     state.page = 1;
     setMessageCategory("");
+    setUnreadOnly(false);
     $("#message-filters").reset();
+    setMessageQuery("");
+    setSearchOpen($("#message-search-toggle"), false);
+    setSearchOpen($("#files-search-toggle"), false);
+    $("#files-options").open = false;
+    $("#account-toggle").setAttribute("aria-expanded", "false");
     $("#messages-body").replaceChildren();
     state.status = null;
     renderStatus();
@@ -167,13 +182,11 @@
   }
 
   function renderUser() {
-    const user = state.user;
-    if (!user) {
-      $("#current-user").textContent = "";
-      return;
-    }
+    const { user } = state;
     const fullName = [user.name, user.address].filter(Boolean).join(" · ");
-    $("#current-user").textContent = fullName ? `${user.callsign} · ${fullName}` : user.callsign;
+    $("#current-user").textContent = user.callsign;
+    $("#current-user-name").textContent = fullName;
+    $("#current-user").closest(".user-badge").title = [user.callsign, fullName].filter(Boolean).join(" · ");
   }
 
   async function loadStatus() {
@@ -187,15 +200,18 @@
 
   function renderStatus() {
     const line = $("#status-line");
+    const warning = $("#import-warning");
     const status = state.status;
-    line.classList.toggle("warning", Boolean(status && !status.import_configured));
+    const missingImport = Boolean(status && !status.import_configured);
+    line.hidden = missingImport;
+    warning.hidden = !missingImport;
     if (!status) {
       line.textContent = translate("compose.subtitle");
       return;
     }
     const bbs = status.bbs_name || "LinBPQ";
-    if (!status.import_configured) {
-      line.textContent = format("status.importMissing", { bbs });
+    if (missingImport) {
+      warning.textContent = format("status.importMissing", { bbs });
       return;
     }
     const delay = formatDuration(status.delay_seconds);
@@ -227,9 +243,11 @@
     document.querySelectorAll(".view").forEach((element) => {
       element.hidden = element.id !== view;
     });
+    const activeTab = view === "message-detail" ? "messages-view" : view;
     document.querySelectorAll(".tab[data-view]").forEach((button) => {
-      button.classList.toggle("active", button.dataset.view === view);
-      if (button.dataset.view === view) {
+      const active = button.dataset.view === activeTab;
+      button.classList.toggle("active", active);
+      if (active) {
         button.setAttribute("aria-current", "page");
       } else {
         button.removeAttribute("aria-current");
@@ -345,12 +363,11 @@
   async function loadMessages() {
     if (!state.user || state.view !== "messages-view") return;
     const token = ++messageListToken;
-    const form = new FormData($("#message-filters"));
     const params = new URLSearchParams({ page: String(state.page), page_size: "50" });
-    if (form.get("q")) params.set("q", form.get("q"));
+    if (state.messageQuery) params.set("q", state.messageQuery);
     if (state.messageCategory === "starred") params.set("starred", "true");
     else if (state.messageCategory) params.set("type", state.messageCategory);
-    if (form.get("unread")) params.set("unread", "true");
+    if (state.unreadOnly) params.set("unread", "true");
     try {
       const data = await request(`/api/messages?${params}`);
       if (token !== messageListToken || state.view !== "messages-view") return;
@@ -370,11 +387,61 @@
 
   function setMessageCategory(category) {
     state.messageCategory = category;
+    $("#message-category-select").value = category;
+    $("#message-favorites").setAttribute("aria-pressed", category === "starred");
     document.querySelectorAll("#message-categories button").forEach((button) => {
       const selected = button.dataset.category === category;
       button.classList.toggle("active", selected);
       button.setAttribute("aria-pressed", selected);
     });
+  }
+
+  function setUnreadOnly(unreadOnly) {
+    state.unreadOnly = unreadOnly;
+    $("#message-unread").setAttribute("aria-pressed", unreadOnly);
+  }
+
+  function updateClearSearch() {
+    $("#clear-message-query").hidden = !state.messageQuery && !$("#message-query").value;
+  }
+
+  function setMessageQuery(query) {
+    state.messageQuery = query;
+    setSearchIndicator($("#message-search-toggle"), "messages", Boolean(query));
+    updateClearSearch();
+  }
+
+  function setSearchIndicator(toggle, scope, active) {
+    toggle.classList.toggle("has-query", active);
+    toggle.dataset.i18nAriaLabel = `${scope}.${active ? "activeSearch" : "search"}`;
+    translateLabel(toggle);
+  }
+
+  function setSearchOpen(toggle, open) {
+    toggle.setAttribute("aria-expanded", open);
+    document.getElementById(toggle.getAttribute("aria-controls")).classList.toggle("is-open", open);
+  }
+
+  function setupSearchDisclosure(toggle) {
+    const panel = document.getElementById(toggle.getAttribute("aria-controls"));
+    toggle.addEventListener("click", () => {
+      const open = toggle.getAttribute("aria-expanded") !== "true";
+      setSearchOpen(toggle, open);
+      if (open) panel.querySelector("input").focus();
+    });
+    const closeOnEscape = (event) => {
+      if (event.key !== "Escape" || toggle.getAttribute("aria-expanded") !== "true" || !toggle.getClientRects().length) return;
+      event.preventDefault();
+      setSearchOpen(toggle, false);
+      toggle.focus();
+    };
+    toggle.addEventListener("keydown", closeOnEscape);
+    panel.addEventListener("keydown", closeOnEscape);
+  }
+
+  function reloadFirstPage() {
+    state.page = 1;
+    loadMessages();
   }
 
   function renderMessages(messages) {
@@ -383,11 +450,11 @@
     body.replaceChildren();
     const empty = $("#messages-empty");
     empty.hidden = messages.length !== 0;
-    const noFavoriteFilters = state.messageCategory === "starred" &&
-      !$("#message-unread").checked && !$("#message-filters input[name=q]").value.trim();
+    const noFavoriteFilters = state.messageCategory === "starred" && !state.unreadOnly && !state.messageQuery;
     empty.textContent = translate(noFavoriteFilters ? "messages.emptyFavorites" : "messages.empty");
     messages.forEach((message) => {
       const row = document.createElement("tr");
+      row.classList.toggle("is-unread", !message.read);
 
       const from = String(message.from || "").trim();
       const to = String(message.to || "").trim();
@@ -435,25 +502,37 @@
         createMobileMessageValue("message-mobile-size", compactSizeLabel, sizeLabel)
       );
       const address = from && to ? `${from} → ${to}` : from || to;
-      if (address) mobileMeta.appendChild(createMobileMessageValue("message-mobile-address", address, address));
+      if (address) {
+        const addressCell = createMobileMessageValue("message-mobile-address", address, address);
+        if (from) {
+          const sender = document.createElement("span");
+          sender.className = "message-mobile-sender";
+          sender.textContent = from;
+          addressCell.replaceChildren(sender, to ? ` → ${to}` : "");
+        }
+        mobileMeta.appendChild(addressCell);
+      }
       if (route.label) mobileMeta.appendChild(createMobileMessageValue("message-mobile-route", route.label, route.full));
       mobileMeta.appendChild(createMobileMessageValue("message-mobile-date", compactDateLabel, dateLabel));
-      mobileEntry.appendChild(mobileMeta);
       const mobileSubject = document.createElement("div");
       mobileSubject.className = "message-mobile-subject";
       mobileSubject.appendChild(createMessageLink(title, message));
       mobileSubject.appendChild(createMessageActions(message));
-      mobileEntry.appendChild(mobileSubject);
+      mobileEntry.append(mobileSubject, mobileMeta);
       mobileCell.appendChild(mobileEntry);
       row.appendChild(mobileCell);
 
       body.appendChild(row);
     });
     if (focusedStar && focusedStar.dataset.starKey) {
-      const cellClass = focusedStar.closest("td").classList.contains("message-mobile-cell")
-        ? "message-mobile-cell" : "message-desktop-cell";
+      const categorySelect = $("#message-category-select");
+      const mobile = categorySelect.getClientRects().length > 0;
+      const cellClass = mobile ? "message-mobile-cell" : "message-desktop-cell";
       const replacement = body.querySelector(`.${cellClass} [data-star-key="${focusedStar.dataset.starKey}"]`);
-      (replacement || $("#message-categories button.active")).focus();
+      const activeCategory = mobile
+        ? (state.messageCategory === "starred" ? $("#message-favorites") : categorySelect)
+        : $("#message-categories button.active");
+      (replacement || activeCategory).focus();
     }
   }
 
@@ -501,7 +580,7 @@
   }
 
   function renderStar(button, message) {
-    button.textContent = message.starred ? "★" : "☆";
+    if (!button.querySelector("svg")) button.textContent = message.starred ? "★" : "☆";
     button.title = translate(message.starred ? "messages.removeFavorite" : "messages.addFavorite");
     button.setAttribute("aria-label", translate("messages.favorite"));
     button.setAttribute("aria-pressed", Boolean(message.starred));
@@ -615,37 +694,78 @@
     state.detail = { message, body: body || { body: "" }, bodyAvailable };
     renderDetailMarks();
     $("#detail-title").textContent = `#${message.number} · ${message.title || "(sin asunto)"}`;
-    const meta = $("#detail-meta");
-    meta.replaceChildren();
-    const route = formatMessageRoute(message.route);
-    [["messages.detailFrom", message.from || "—"], ["messages.detailTo", message.to || "—"], ["messages.route", route.full || "—"], ["messages.detailType", message.type], ["messages.detailStatus", message.status], ["messages.detailDate", formatDate(message.date)]].forEach(([key, value]) => {
-      const term = document.createElement("dt");
-      term.textContent = translate(key);
-      const description = document.createElement("dd");
-      description.textContent = value;
-      meta.append(term, description);
-    });
+    renderDetailMetadata(message);
     const routing = $("#detail-routing");
-    routing.replaceChildren();
-    const routes = body && body.routing ? body.routing : [];
-    if (routes.length) {
-      const title = document.createElement("strong");
-      title.textContent = `${translate("messages.routing")}:`;
-      routing.appendChild(title);
-      routes.forEach((route) => {
-        const line = document.createElement("div");
-        line.textContent = route;
-        routing.appendChild(line);
-      });
-    } else {
-      routing.textContent = translate("notices.noRouting");
+    const routingLines = $("#detail-routing-lines");
+    const routes = body?.routing || [];
+    routingLines.replaceChildren();
+    routing.open = false;
+    routing.hidden = routes.length === 0;
+    $("#detail-routing-count").textContent = `(${routes.length})`;
+    for (const route of routes) {
+      const line = document.createElement("div");
+      line.textContent = route;
+      routingLines.appendChild(line);
     }
     renderAttachments(body && Array.isArray(body.attachments) ? body.attachments : []);
     const bodyElement = $("#detail-body");
     bodyElement.textContent = bodyAvailable === false
       ? translate("messages.bodyUnavailable")
-      : (body && body.body ? body.body : (body && body.attachments && body.attachments.length ? "" : translate("messages.emptyBody")));
+      : (body?.body || (body?.attachments?.length ? "" : translate("messages.emptyBody")));
     bodyElement.classList.toggle("is-unavailable", bodyAvailable === false);
+    renderDetailReadingMode();
+  }
+
+  function renderDetailMetadata(message) {
+    const meta = $("#detail-meta");
+    meta.replaceChildren();
+    const route = formatMessageRoute(message.route);
+    const fields = [
+      ["messages.detailFrom", message.from],
+      ["messages.detailTo", message.to],
+      ["messages.route", route.full, "meta-route"],
+      ["messages.detailType", message.type],
+      ["messages.detailStatus", message.status],
+      ["messages.detailDate", formatDate(message.date), "meta-date"]
+    ];
+    for (const [key, value, className] of fields) {
+      const field = document.createElement("div");
+      if (className) field.className = className;
+      const term = document.createElement("dt");
+      term.textContent = translate(key);
+      const description = document.createElement("dd");
+      description.textContent = value || "—";
+      field.append(term, description);
+      meta.appendChild(field);
+    }
+  }
+
+  function renderDetailReadingMode() {
+    const body = $("#detail-body");
+    const button = $("#detail-fit");
+    const hasText = state.detail?.bodyAvailable !== false && Boolean(state.detail?.body.body);
+    const fit = hasText && (state.fitDetailColumns ?? mobileLayout.matches);
+    button.hidden = !hasText;
+    button.setAttribute("aria-pressed", fit);
+    body.classList.toggle("fit-columns", fit);
+    if (fit) body.tabIndex = 0;
+    else body.removeAttribute("tabindex");
+  }
+
+  function observeDetailWidth() {
+    const body = $("#detail-body");
+    const metrics = document.createElement("canvas").getContext("2d");
+    if (!metrics) return;
+    metrics.font = `100px ${getComputedStyle(body).fontFamily}`;
+    const columnWidth = metrics.measureText("0".repeat(80)).width / 100;
+    let previousWidth = 0;
+    new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width <= 1 || width === previousWidth) return;
+      previousWidth = width;
+      const fontSize = Math.floor((width - 1) / columnWidth * 10) / 10;
+      body.style.setProperty("--detail-fit-size", `${fontSize}px`);
+    }).observe(body);
   }
 
   function renderDetailMarks() {
@@ -658,7 +778,11 @@
     star.setAttribute("aria-disabled", pending);
     read.setAttribute("aria-disabled", pending);
     renderStar(star, message);
-    read.textContent = translate(message.read ? "messages.markUnread" : "messages.markRead");
+    const readLabel = translate(message.read ? "messages.markUnread" : "messages.markRead");
+    read.querySelector("span").textContent = readLabel;
+    read.querySelector("use").setAttribute("href", message.read ? "#icon-envelope-open" : "#icon-envelope");
+    read.setAttribute("aria-label", readLabel);
+    read.title = readLabel;
   }
 
   function renderAttachments(attachments) {
@@ -897,17 +1021,23 @@
   }
 
   function syncFileControls() {
-    const sort = $("#files-sort");
+    const { sort, query, mode, showAuxiliary } = state.files;
     const search = $("#files-search");
-    const grid = $("#files-grid");
-    if (sort) sort.value = state.files.sort;
-    if (search && search.value !== state.files.query) search.value = state.files.query;
-    if (grid) grid.dataset.mode = state.files.mode;
-    $("#files-show-auxiliary").checked = state.files.showAuxiliary;
-    document.querySelectorAll("#files-view-mode button").forEach((button) => {
-      const active = button.dataset.mode === state.files.mode;
-      button.classList.toggle("active", active);
-      button.setAttribute("aria-pressed", String(active));
+    const modeButton = $("#files-view-mode");
+    const nextMode = mode === "cards" ? "list" : "cards";
+    $("#files-sort").value = sort;
+    if (search.value !== query) search.value = query;
+    $("#clear-files-query").hidden = !query;
+    setSearchIndicator($("#files-search-toggle"), "files", Boolean(query.trim()));
+    $("#files-grid").dataset.mode = mode;
+    $("#files-show-auxiliary").checked = showAuxiliary;
+    modeButton.dataset.i18nAriaLabel = nextMode === "list" ? "files.showList" : "files.showCards";
+    translateLabel(modeButton);
+    modeButton.querySelectorAll("svg").forEach((icon) => {
+      icon.toggleAttribute("hidden", icon.dataset.mode !== nextMode);
+    });
+    document.querySelectorAll("#files-mode-buttons button").forEach((button) => {
+      button.setAttribute("aria-pressed", button.dataset.mode === mode);
     });
   }
 
@@ -1145,10 +1275,47 @@
     restoreRoute();
   }
 
+  function syncResponsiveOrder(mobile) {
+    const active = document.activeElement;
+    const search = $("#files-search-panel");
+    const clear = $("#clear-compose");
+    if (mobile) {
+      search.parentElement.append(search);
+      clear.parentElement.append(clear);
+    } else {
+      search.parentElement.prepend(search);
+      clear.parentElement.prepend(clear);
+    }
+    if (document.activeElement !== active && active.getClientRects().length) {
+      active.focus({ preventScroll: true });
+    }
+  }
+
   function init() {
     applyTranslations();
+    syncResponsiveOrder(mobileLayout.matches);
+    mobileLayout.addEventListener("change", (event) => {
+      syncResponsiveOrder(event.matches);
+      renderDetailReadingMode();
+    });
+    observeDetailWidth();
+    const accountToggle = $("#account-toggle");
+    const filesOptions = $("#files-options");
+    const searchToggle = $("#message-search-toggle");
+    const queryInput = $("#message-query");
+    document.querySelectorAll(".search-disclosure").forEach(setupSearchDisclosure);
+    syncFileControls();
     $("#login-form").addEventListener("submit", login);
     $("#logout-button").addEventListener("click", logout);
+    accountToggle.addEventListener("click", () => {
+      accountToggle.setAttribute("aria-expanded", accountToggle.getAttribute("aria-expanded") !== "true");
+    });
+    document.addEventListener("click", (event) => {
+      if (!accountToggle.closest(".account").contains(event.target)) {
+        accountToggle.setAttribute("aria-expanded", "false");
+      }
+      if (filesOptions.open && !filesOptions.contains(event.target)) filesOptions.open = false;
+    });
     $("#login-language").addEventListener("change", (event) => setLanguage(event.target.value));
     $("#app-language").addEventListener("change", (event) => setLanguage(event.target.value));
     document.querySelectorAll(".tab[data-view]").forEach((button) => button.addEventListener("click", () => {
@@ -1158,17 +1325,40 @@
     window.addEventListener("popstate", handleHistoryNavigation);
     $("#message-filters").addEventListener("submit", (event) => {
       event.preventDefault();
-      state.page = 1;
-      loadMessages();
+      queryInput.value = queryInput.value.trim();
+      setMessageQuery(queryInput.value);
+      if (searchToggle.getClientRects().length) {
+        setSearchOpen(searchToggle, false);
+        searchToggle.focus({ preventScroll: true });
+      }
+      reloadFirstPage();
+    });
+    queryInput.addEventListener("input", updateClearSearch);
+    $("#clear-message-query").addEventListener("click", () => {
+      queryInput.value = "";
+      queryInput.focus();
+      if (!state.messageQuery) {
+        updateClearSearch();
+        return;
+      }
+      setMessageQuery("");
+      reloadFirstPage();
     });
     document.querySelectorAll("#message-categories button").forEach((button) => button.addEventListener("click", () => {
       setMessageCategory(button.dataset.category);
-      state.page = 1;
-      loadMessages();
+      reloadFirstPage();
     }));
-    $("#message-unread").addEventListener("change", () => {
-      state.page = 1;
-      loadMessages();
+    $("#message-category-select").addEventListener("change", (event) => {
+      setMessageCategory(event.target.value);
+      reloadFirstPage();
+    });
+    $("#message-favorites").addEventListener("click", () => {
+      setMessageCategory(state.messageCategory === "starred" ? "" : "starred");
+      reloadFirstPage();
+    });
+    $("#message-unread").addEventListener("click", () => {
+      setUnreadOnly(!state.unreadOnly);
+      reloadFirstPage();
     });
     $("#clear-read-history").addEventListener("click", clearReadHistory);
     $("#refresh-messages").addEventListener("click", loadMessages);
@@ -1177,6 +1367,10 @@
     $("#close-detail").addEventListener("click", () => setView("messages-view"));
     $("#detail-reply").addEventListener("click", () => openDetailMessageCompose("reply"));
     $("#detail-copy").addEventListener("click", () => openDetailMessageCompose("copy"));
+    $("#detail-fit").addEventListener("click", (event) => {
+      state.fitDetailColumns = event.currentTarget.getAttribute("aria-pressed") !== "true";
+      renderDetailReadingMode();
+    });
     $("#detail-star").addEventListener("click", () => {
       const { message } = state.detail;
       changeMessageMarks(message, { starred: !message.starred });
@@ -1200,8 +1394,16 @@
       state.files.query = event.target.value;
       renderFiles();
     });
+    $("#clear-files-query").addEventListener("click", () => {
+      state.files.query = "";
+      $("#files-search").focus();
+      renderFiles();
+    });
     $("#files-sort").addEventListener("change", (event) => setFileSort(event.target.value));
-    document.querySelectorAll("#files-view-mode button").forEach((button) => {
+    $("#files-view-mode").addEventListener("click", () => {
+      setFileMode(state.files.mode === "cards" ? "list" : "cards");
+    });
+    document.querySelectorAll("#files-mode-buttons button").forEach((button) => {
       button.addEventListener("click", () => setFileMode(button.dataset.mode));
     });
     $("#file-lightbox-close").addEventListener("click", closeFileLightbox);
@@ -1239,7 +1441,15 @@
     });
     window.addEventListener("resize", updateImageZoom);
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") closeFileLightbox();
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      closeFileLightbox();
+      if (accountToggle.getAttribute("aria-expanded") === "true" && accountToggle.getClientRects().length) {
+        accountToggle.setAttribute("aria-expanded", "false");
+        accountToggle.focus();
+      } else if (filesOptions.open && filesOptions.contains(event.target)) {
+        filesOptions.open = false;
+        filesOptions.querySelector("summary").focus();
+      }
     });
     loadSession();
   }
