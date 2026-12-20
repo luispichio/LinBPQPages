@@ -243,9 +243,11 @@
     document.querySelectorAll(".view").forEach((element) => {
       element.hidden = element.id !== view;
     });
+    const activeTab = view === "message-detail" ? "messages-view" : view;
     document.querySelectorAll(".tab[data-view]").forEach((button) => {
-      button.classList.toggle("active", button.dataset.view === view);
-      if (button.dataset.view === view) {
+      const active = button.dataset.view === activeTab;
+      button.classList.toggle("active", active);
+      if (active) {
         button.setAttribute("aria-current", "page");
       } else {
         button.removeAttribute("aria-current");
@@ -452,6 +454,7 @@
     empty.textContent = translate(noFavoriteFilters ? "messages.emptyFavorites" : "messages.empty");
     messages.forEach((message) => {
       const row = document.createElement("tr");
+      row.classList.toggle("is-unread", !message.read);
 
       const from = String(message.from || "").trim();
       const to = String(message.to || "").trim();
@@ -499,7 +502,16 @@
         createMobileMessageValue("message-mobile-size", compactSizeLabel, sizeLabel)
       );
       const address = from && to ? `${from} → ${to}` : from || to;
-      if (address) mobileMeta.appendChild(createMobileMessageValue("message-mobile-address", address, address));
+      if (address) {
+        const addressCell = createMobileMessageValue("message-mobile-address", address, address);
+        if (from) {
+          const sender = document.createElement("span");
+          sender.className = "message-mobile-sender";
+          sender.textContent = from;
+          addressCell.replaceChildren(sender, to ? ` → ${to}` : "");
+        }
+        mobileMeta.appendChild(addressCell);
+      }
       if (route.label) mobileMeta.appendChild(createMobileMessageValue("message-mobile-route", route.label, route.full));
       mobileMeta.appendChild(createMobileMessageValue("message-mobile-date", compactDateLabel, dateLabel));
       const mobileSubject = document.createElement("div");
